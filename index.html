@@ -3,484 +3,1568 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>FrameForge — Local-first video &amp; photo editing studio</title>
-<meta name="description" content="Crop, trim, extract frames, and strip hidden metadata from your videos and photos — frame-accurate, fully client-side. Nothing is ever uploaded.">
-
-<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
-
+<title>FRAMEFORGE — Local-First Video & Image Studio</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎞️</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;900&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+/* ============ TOKENS ============ */
+:root{
+  --bg0:#0a0d14; --bg1:#0d1220; --panel:#101624; --panel2:#141b2d; --line:#1f2a40; --line2:#2a3854;
+  --ink:#e9edf6; --dim:#8b96ad; --faint:#5b6579;
+  --amber:#ffb444; --amber2:#ff8a3c; --cyan:#4fd8ef; --red:#ff5d5d; --green:#43e08c; --mag:#ff7ab8;
+  --disp:'Unbounded',sans-serif; --body:'Instrument Sans',sans-serif; --mono:'JetBrains Mono',monospace;
+  --r:10px;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  background:var(--bg0); color:var(--ink); font-family:var(--body); font-size:16px; line-height:1.6;
+  overflow-x:hidden;
+}
+::selection{background:var(--amber);color:#141414}
+a{color:inherit;text-decoration:none}
+button{font-family:inherit;cursor:pointer}
+img,video{max-width:100%}
+h1,h2,h3{font-family:var(--disp);line-height:1.08;font-weight:900;letter-spacing:-.01em}
+.mono{font-family:var(--mono)}
 
-<link rel="stylesheet" href="css/style.css">
+/* layered ambient background */
+.bg-grid{position:fixed;inset:0;z-index:-3;pointer-events:none;
+  background-image:linear-gradient(rgba(110,140,220,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(110,140,220,.05) 1px,transparent 1px);
+  background-size:64px 64px;
+  mask-image:radial-gradient(ellipse 120% 90% at 50% 0%,#000 40%,transparent 100%);
+}
+.bg-glow{position:fixed;border-radius:50%;filter:blur(90px);z-index:-2;pointer-events:none;opacity:.5}
+.bg-glow.a{width:56vw;height:56vw;top:-24vw;left:-18vw;background:radial-gradient(circle,rgba(255,138,60,.16),transparent 65%);animation:drift 26s ease-in-out infinite alternate}
+.bg-glow.b{width:48vw;height:48vw;bottom:-22vw;right:-16vw;background:radial-gradient(circle,rgba(79,216,239,.13),transparent 65%);animation:drift 32s ease-in-out infinite alternate-reverse}
+@keyframes drift{from{transform:translate(0,0) scale(1)}to{transform:translate(6vw,4vh) scale(1.12)}}
+.bg-grain{position:fixed;inset:-100px;z-index:60;pointer-events:none;opacity:.05;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation:grain 1.2s steps(4) infinite;
+}
+@keyframes grain{0%{transform:translate(0,0)}25%{transform:translate(-40px,25px)}50%{transform:translate(25px,-40px)}75%{transform:translate(-25px,-25px)}100%{transform:translate(0,0)}}
+
+.wrap{max-width:1280px;margin:0 auto;padding:0 clamp(18px,4vw,44px)}
+section{position:relative;padding:clamp(70px,9vw,130px) 0}
+.kicker{font-family:var(--mono);font-size:12px;letter-spacing:.28em;color:var(--amber);text-transform:uppercase;display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.kicker::before{content:"";width:34px;height:2px;background:var(--amber)}
+.sec-title{font-size:clamp(30px,4.4vw,56px);margin-bottom:14px}
+.sec-sub{color:var(--dim);max-width:62ch;font-size:17px}
+
+/* ============ TOP BAR ============ */
+.prog{position:fixed;top:0;left:0;height:3px;width:0;background:linear-gradient(90deg,var(--amber),var(--cyan));z-index:120}
+.top{position:fixed;top:0;left:0;right:0;z-index:110;transition:background .35s,border-color .35s;border-bottom:1px solid transparent}
+.top.scrolled{background:rgba(10,13,20,.86);backdrop-filter:blur(12px);border-color:var(--line)}
+.top-in{display:flex;align-items:center;gap:26px;padding:14px clamp(18px,4vw,44px);max-width:1400px;margin:0 auto}
+.brand{font-family:var(--disp);font-weight:900;font-size:18px;letter-spacing:.04em;display:flex;align-items:center;gap:10px}
+.rec{width:10px;height:10px;border-radius:50%;background:var(--red);box-shadow:0 0 12px var(--red);animation:blink 1.4s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+.top nav{display:flex;gap:26px;margin-left:auto}
+.top nav a{font-family:var(--mono);font-size:12px;letter-spacing:.14em;color:var(--dim);text-transform:uppercase;position:relative;padding:4px 0;transition:color .25s}
+.top nav a::after{content:"";position:absolute;left:0;bottom:0;width:0;height:1px;background:var(--amber);transition:width .3s}
+.top nav a:hover{color:var(--ink)}
+.top nav a:hover::after{width:100%}
+.clock{font-family:var(--mono);font-size:12px;color:var(--cyan);letter-spacing:.08em;padding:5px 10px;border:1px solid var(--line);border-radius:6px}
+@media(max-width:840px){.top nav{display:none}}
+
+/* ============ HERO ============ */
+.hero{min-height:100svh;display:flex;align-items:center;padding-top:110px;overflow:hidden}
+.sprocket{position:absolute;top:0;bottom:0;width:30px;opacity:.55;pointer-events:none;
+  background:repeating-linear-gradient(180deg,transparent 0 16px,rgba(233,237,246,.07) 16px 34px);
+  border-left:1px solid var(--line);border-right:1px solid var(--line)}
+.sprocket.l{left:clamp(6px,2vw,26px)} .sprocket.r{right:clamp(6px,2vw,26px)}
+.hero-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:clamp(30px,5vw,70px);align-items:center;width:100%}
+.hero .kicker{margin-bottom:26px}
+.h-badge{display:inline-flex;align-items:center;gap:8px;font-family:var(--mono);font-size:11px;letter-spacing:.2em;color:var(--green);border:1px solid rgba(67,224,140,.35);padding:6px 12px;border-radius:99px;background:rgba(67,224,140,.06)}
+h1.title{font-size:clamp(46px,8.4vw,116px);margin:18px 0 6px;text-transform:uppercase}
+h1.title .fill{color:var(--ink)}
+h1.title .outl{color:transparent;-webkit-text-stroke:2px var(--amber);text-stroke:2px var(--amber)}
+.sc-line{font-family:var(--mono);font-size:clamp(13px,1.5vw,17px);color:var(--cyan);letter-spacing:.12em;min-height:1.6em;margin-bottom:22px}
+.hero p.lead{color:var(--dim);font-size:clamp(15px,1.4vw,18px);max-width:56ch;margin-bottom:32px}
+.hero-cta{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
+.hero-specs{display:flex;gap:10px;flex-wrap:wrap;margin-top:34px}
+.spec-chip{font-family:var(--mono);font-size:11px;letter-spacing:.1em;color:var(--dim);border:1px solid var(--line);padding:7px 12px;border-radius:6px;background:rgba(16,22,36,.6)}
+.spec-chip b{color:var(--amber);font-weight:500}
+.scroll-cue{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);font-family:var(--mono);font-size:10px;letter-spacing:.3em;color:var(--faint);display:flex;flex-direction:column;align-items:center;gap:8px}
+.scroll-cue .line{width:1px;height:44px;background:var(--line2);position:relative;overflow:hidden}
+.scroll-cue .line::after{content:"";position:absolute;top:-40%;left:0;width:100%;height:40%;background:var(--amber);animation:cue 1.8s ease-in-out infinite}
+@keyframes cue{to{top:110%}}
+
+/* hero reel rig */
+.reel-rig{position:relative;border:1px solid var(--line);border-radius:14px;background:linear-gradient(160deg,var(--panel),#0c101c);padding:26px;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.reel-rig::before{content:"MONITOR 01 — PREVIEW";position:absolute;top:-9px;left:20px;font-family:var(--mono);font-size:10px;letter-spacing:.25em;color:var(--faint);background:var(--bg0);padding:0 10px}
+.reels{display:flex;justify-content:space-between;align-items:center;gap:18px;margin-bottom:22px}
+.reel{width:clamp(72px,8vw,110px);height:clamp(72px,8vw,110px);border-radius:50%;border:3px solid var(--line2);position:relative;flex:none;animation:spin 7s linear infinite}
+.reel::before{content:"";position:absolute;inset:26%;border-radius:50%;border:2px dashed var(--line2)}
+.reel::after{content:"";position:absolute;inset:42%;border-radius:50%;background:var(--amber)}
+.reel i{position:absolute;top:50%;left:50%;width:2px;height:46%;background:var(--line2);transform-origin:top center}
+@keyframes spin{to{transform:rotate(360deg)}}
+.strip{flex:1;height:clamp(56px,6vw,80px);border-radius:6px;background:
+  repeating-linear-gradient(90deg,#151d30 0 46px,#0c1120 46px 54px);position:relative;overflow:hidden;border:1px solid var(--line)}
+.strip::before,.strip::after{content:"";position:absolute;left:0;right:0;height:7px;background:repeating-linear-gradient(90deg,var(--line2) 0 8px,transparent 8px 20px)}
+.strip::before{top:4px}.strip::after{bottom:4px}
+.strip .ph{position:absolute;top:0;bottom:0;width:2px;background:var(--amber);box-shadow:0 0 14px var(--amber);animation:sweep 4.5s ease-in-out infinite alternate}
+@keyframes sweep{from{left:4%}to{left:96%}}
+.rig-read{display:flex;justify-content:space-between;align-items:center;gap:14px;font-family:var(--mono)}
+.rig-tc{font-size:clamp(20px,2.6vw,32px);color:var(--amber);letter-spacing:.06em;font-weight:700}
+.rig-rec{display:flex;align-items:center;gap:8px;color:var(--red);font-size:12px;letter-spacing:.2em}
+.wave{display:flex;align-items:flex-end;gap:3px;height:34px;margin-top:20px}
+.wave span{flex:1;background:var(--cyan);opacity:.75;border-radius:2px;animation:wv 1s ease-in-out infinite alternate}
+@keyframes wv{from{height:12%}to{height:100%}}
+@media(max-width:960px){.hero-grid{grid-template-columns:1fr}.reel-rig{max-width:520px}}
+
+/* ============ TICKER ============ */
+.tick{border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--bg1);overflow:hidden;padding:16px 0}
+.tick-row{display:flex;gap:0;width:max-content;animation:tick 26s linear infinite;font-family:var(--disp);font-weight:700;font-size:15px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.tick:hover .tick-row{animation-play-state:paused}
+.tick-row span{padding:0 26px;white-space:nowrap}
+.tick-row em{color:var(--amber);font-style:normal}
+@keyframes tick{to{transform:translateX(-50%)}}
+
+/* ============ CAPABILITIES ============ */
+.caps-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:16px;margin-top:52px}
+.cap{border:1px solid var(--line);border-radius:var(--r);background:linear-gradient(165deg,var(--panel),#0c1120);padding:28px;position:relative;overflow:hidden;transition:transform .35s cubic-bezier(.2,.8,.2,1),border-color .35s,box-shadow .35s}
+.cap:hover{transform:translateY(-6px);border-color:var(--line2);box-shadow:0 24px 50px rgba(0,0,0,.45)}
+.cap::after{content:"";position:absolute;inset:0;background:radial-gradient(500px circle at var(--mx,50%) var(--my,50%),rgba(255,180,68,.07),transparent 45%);opacity:0;transition:opacity .35s;pointer-events:none}
+.cap:hover::after{opacity:1}
+.cap .num{font-family:var(--mono);font-size:11px;color:var(--faint);letter-spacing:.2em}
+.cap h3{font-size:19px;margin:12px 0 10px;font-weight:700}
+.cap p{color:var(--dim);font-size:14.5px}
+.cap .ico{width:44px;height:44px;border:1px solid var(--line2);border-radius:9px;display:grid;place-items:center;margin-bottom:18px;background:var(--panel2)}
+.cap.c1{grid-column:span 4}.cap.c2{grid-column:span 2}.cap.c3,.cap.c4,.cap.c5{grid-column:span 2}.cap.c6{grid-column:span 6;display:flex;gap:34px;align-items:center;flex-wrap:wrap}
+.cap.c6 h3{font-size:clamp(20px,2.4vw,30px)}
+.cap.c6 p{max-width:52ch}
+.mini-crop{width:120px;height:76px;position:relative;flex:none;margin-left:auto}
+.mini-crop i{position:absolute;width:14px;height:14px;border:2px solid var(--amber)}
+.mini-crop i:nth-child(1){top:0;left:0;border-right:0;border-bottom:0;animation:mc 2.4s ease-in-out infinite alternate}
+.mini-crop i:nth-child(2){top:0;right:0;border-left:0;border-bottom:0;animation:mc 2.4s .2s ease-in-out infinite alternate}
+.mini-crop i:nth-child(3){bottom:0;left:0;border-right:0;border-top:0;animation:mc 2.4s .4s ease-in-out infinite alternate}
+.mini-crop i:nth-child(4){bottom:0;right:0;border-left:0;border-top:0;animation:mc 2.4s .6s ease-in-out infinite alternate}
+.mini-crop::before{content:"";position:absolute;inset:12px;border:1px dashed var(--line2)}
+@keyframes mc{to{transform:translate(4px,3px)}}
+.mini-tl{height:34px;border-radius:6px;background:repeating-linear-gradient(90deg,#1a2338 0 34px,#121a2c 34px 40px);position:relative;border:1px solid var(--line);margin-top:20px;overflow:hidden}
+.mini-tl::before,.mini-tl::after{content:"";position:absolute;top:0;bottom:0;width:9px;background:var(--cyan);border-radius:3px}
+.mini-tl::before{left:14%}.mini-tl::after{right:14%}
+.mini-tl b{position:absolute;top:0;bottom:0;width:2px;background:var(--amber);animation:sweep 3s ease-in-out infinite alternate}
+@media(max-width:900px){.caps-grid{grid-template-columns:1fr 1fr}.cap.c1,.cap.c2,.cap.c3,.cap.c4,.cap.c5{grid-column:span 2}.cap.c6{grid-column:span 2}}
+@media(max-width:560px){.caps-grid{grid-template-columns:1fr}.cap{grid-column:span 1!important}}
+
+/* ============ STATS ============ */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;margin-top:60px;background:var(--panel)}
+.stat{padding:34px 26px;border-right:1px solid var(--line);transition:background .3s}
+.stat:last-child{border-right:0}
+.stat:hover{background:var(--panel2)}
+.stat b{font-family:var(--disp);font-size:clamp(28px,3.4vw,46px);font-weight:900;color:var(--amber);display:block}
+.stat:nth-child(2) b{color:var(--cyan)}.stat:nth-child(3) b{color:var(--green)}.stat:nth-child(4) b{color:var(--mag)}
+.stat span{font-family:var(--mono);font-size:11px;letter-spacing:.18em;color:var(--dim);text-transform:uppercase}
+@media(max-width:820px){.stats{grid-template-columns:1fr 1fr}.stat:nth-child(2){border-right:0}.stat:nth-child(1),.stat:nth-child(2){border-bottom:1px solid var(--line)}}
+
+/* ============ STUDIO ============ */
+#studio{background:linear-gradient(180deg,transparent,rgba(13,18,32,.7) 12%,rgba(13,18,32,.7) 88%,transparent)}
+.deck{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(320px,1fr);gap:20px;margin-top:46px}
+@media(max-width:1020px){.deck{grid-template-columns:1fr}}
+
+/* preview column */
+.preview-col{display:flex;flex-direction:column;gap:14px;min-width:0}
+.dropzone{border:2px dashed var(--line2);border-radius:var(--r);min-height:420px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:40px;background:rgba(16,22,36,.5);transition:border-color .3s,background .3s,transform .3s;cursor:pointer}
+.dropzone:hover,.dropzone.over{border-color:var(--amber);background:rgba(255,180,68,.05);transform:scale(1.005)}
+.dropzone .dz-ico{font-size:44px;animation:bob 2.6s ease-in-out infinite}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+.dropzone h3{font-size:20px}
+.dropzone p{color:var(--dim);font-size:14px;max-width:40ch}
+.dropzone .dz-btn{margin-top:6px}
+.dz-note{font-family:var(--mono);font-size:11px;color:var(--green);letter-spacing:.1em}
+.stage{position:relative;background:repeating-conic-gradient(#0b101d 0% 25%,#0e1524 0% 50%) 0 0/26px 26px;border:1px solid var(--line);border-radius:var(--r);height:clamp(300px,48vw,560px);display:none;place-items:center;overflow:hidden}
+.stage.on{display:grid}
+.stage::before,.stage::after,.stage .ck::before,.stage .ck::after{content:"";position:absolute;width:22px;height:22px;border:2px solid var(--amber);z-index:9;pointer-events:none}
+.stage::before{top:10px;left:10px;border-right:0;border-bottom:0}
+.stage::after{top:10px;right:10px;border-left:0;border-bottom:0}
+.stage .ck::before{bottom:10px;left:10px;border-right:0;border-top:0}
+.stage .ck::after{bottom:10px;right:10px;border-left:0;border-top:0}
+.stage-fit{position:relative;line-height:0;user-select:none;touch-action:none}
+.stage-fit video,.stage-fit img{width:100%;height:100%;display:block;background:#000}
+.cropbox{position:absolute;border:1.5px solid var(--amber);box-shadow:0 0 0 1px rgba(0,0,0,.55);cursor:move;touch-action:none;z-index:4}
+.cropbox .grid3{position:absolute;inset:0;pointer-events:none;opacity:.5;
+  background-image:linear-gradient(rgba(255,255,255,.35) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.35) 1px,transparent 1px);
+  background-size:33.34% 33.34%}
+.shade{position:absolute;background:rgba(5,8,14,.68);pointer-events:none;z-index:3;backdrop-filter:blur(1px)}
+.hnd{position:absolute;width:15px;height:15px;background:var(--amber);border:2px solid #10141f;border-radius:3px;z-index:6;box-shadow:0 0 10px rgba(255,180,68,.6)}
+.hnd[data-d=nw]{top:-8px;left:-8px;cursor:nwse-resize}
+.hnd[data-d=n]{top:-8px;left:calc(50% - 7px);cursor:ns-resize}
+.hnd[data-d=ne]{top:-8px;right:-8px;cursor:nesw-resize}
+.hnd[data-d=e]{top:calc(50% - 7px);right:-8px;cursor:ew-resize}
+.hnd[data-d=se]{bottom:-8px;right:-8px;cursor:nwse-resize}
+.hnd[data-d=s]{bottom:-8px;left:calc(50% - 7px);cursor:ns-resize}
+.hnd[data-d=sw]{bottom:-8px;left:-8px;cursor:nesw-resize}
+.hnd[data-d=w]{top:calc(50% - 7px);left:-8px;cursor:ew-resize}
+.crop-badge{position:absolute;z-index:8;font-family:var(--mono);font-size:11px;background:#10141f;color:var(--amber);border:1px solid var(--amber);padding:3px 8px;border-radius:5px;pointer-events:none;white-space:nowrap;transform:translateY(-130%);top:0;left:0}
+
+/* transport */
+.transport{display:none;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);padding:12px 16px}
+.transport.on{display:flex}
+.tbtn{background:var(--panel2);border:1px solid var(--line2);color:var(--ink);border-radius:8px;min-width:38px;height:38px;padding:0 10px;display:grid;place-items:center;font-size:15px;transition:transform .15s,border-color .2s,background .2s}
+.tbtn:hover{border-color:var(--amber);transform:translateY(-1px)}
+.tbtn:active{transform:scale(.94)}
+.tbtn.big{width:52px;height:44px;background:var(--amber);color:#131313;border-color:var(--amber);font-size:18px;font-weight:700}
+.tbtn.big:hover{background:var(--amber2)}
+.tc{font-family:var(--mono);font-size:13px;color:var(--cyan);letter-spacing:.04em}
+.tc b{color:var(--ink)}
+.vol{width:90px}
+.spd{background:var(--panel2);border:1px solid var(--line2);color:var(--ink);border-radius:8px;height:38px;padding:0 8px;font-family:var(--mono);font-size:12px}
+.vu{width:96px;height:30px;background:#0a0f1a;border:1px solid var(--line);border-radius:6px}
+.spacer{flex:1}
+.tgl{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:11px;letter-spacing:.1em;color:var(--dim);cursor:pointer}
+.tgl input{accent-color:var(--amber);width:15px;height:15px}
+
+/* inspector */
+.inspector{border:1px solid var(--line);border-radius:var(--r);background:var(--panel);display:flex;flex-direction:column;min-width:0;position:relative;overflow:hidden}
+.ins-lock{position:absolute;inset:0;z-index:20;background:rgba(13,17,28,.82);backdrop-filter:blur(3px);display:grid;place-items:center;text-align:center;padding:30px;transition:opacity .5s;font-family:var(--mono);font-size:12px;letter-spacing:.2em;color:var(--faint)}
+.ins-lock.off{opacity:0;pointer-events:none}
+.ins-lock .pulse{width:12px;height:12px;border-radius:50%;background:var(--amber);margin:0 auto 14px;animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(255,180,68,.5)}50%{box-shadow:0 0 0 14px rgba(255,180,68,0)}}
+.tabs{display:flex;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:1;background:none;border:none;border-bottom:2px solid transparent;color:var(--dim);font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;padding:14px 10px;text-transform:uppercase;white-space:nowrap;transition:color .25s,border-color .25s,background .25s}
+.tab:hover{color:var(--ink);background:rgba(255,255,255,.02)}
+.tab.active{color:var(--amber);border-bottom-color:var(--amber);background:rgba(255,180,68,.05)}
+.tab.disabled{opacity:.3;pointer-events:none}
+.pane{display:none;padding:22px;flex-direction:column;gap:18px;overflow-y:auto;max-height:640px}
+.pane.active{display:flex;animation:paneIn .35s ease}
+@keyframes paneIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.pane h4{font-family:var(--mono);font-size:11px;letter-spacing:.22em;color:var(--faint);text-transform:uppercase;margin-bottom:10px}
+.field{display:flex;flex-direction:column;gap:7px}
+.field label{font-family:var(--mono);font-size:11px;color:var(--dim);letter-spacing:.08em;display:flex;justify-content:space-between}
+.field label output{color:var(--amber)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:4px;border-radius:4px;background:var(--line2);outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--amber);border:3px solid #10141f;box-shadow:0 0 8px rgba(255,180,68,.55);cursor:pointer;transition:transform .15s}
+input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.25)}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--amber);border:3px solid #10141f;cursor:pointer}
+.chiprow{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:var(--panel2);border:1px solid var(--line2);color:var(--dim);border-radius:7px;padding:7px 12px;font-family:var(--mono);font-size:11.5px;letter-spacing:.05em;transition:all .2s}
+.chip:hover{border-color:var(--amber);color:var(--ink);transform:translateY(-1px)}
+.chip.on{background:rgba(255,180,68,.12);border-color:var(--amber);color:var(--amber)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.num{background:#0b101d;border:1px solid var(--line2);color:var(--ink);border-radius:8px;padding:9px 11px;font-family:var(--mono);font-size:13px;width:100%;outline:none;transition:border-color .2s}
+.num:focus{border-color:var(--amber)}
+select.num{cursor:pointer}
+.btn{border:none;border-radius:9px;padding:13px 22px;font-weight:700;font-size:14px;letter-spacing:.02em;transition:transform .18s,box-shadow .25s,background .2s;display:inline-flex;align-items:center;justify-content:center;gap:9px}
+.btn.prim{background:linear-gradient(120deg,var(--amber),var(--amber2));color:#161006;box-shadow:0 6px 22px rgba(255,150,60,.25)}
+.btn.prim:hover{transform:translateY(-2px);box-shadow:0 12px 30px rgba(255,150,60,.4)}
+.btn.prim:active{transform:scale(.97)}
+.btn.ghost{background:transparent;border:1px solid var(--line2);color:var(--ink)}
+.btn.ghost:hover{border-color:var(--cyan);color:var(--cyan);transform:translateY(-2px)}
+.btn.red{background:transparent;border:1px solid rgba(255,93,93,.5);color:var(--red)}
+.btn.red:hover{background:rgba(255,93,93,.1)}
+.btn.sm{padding:9px 15px;font-size:12.5px;border-radius:8px}
+.btn:disabled{opacity:.45;pointer-events:none}
+.note{font-size:12.5px;color:var(--faint);border-left:2px solid var(--line2);padding-left:12px;line-height:1.55}
+.note b{color:var(--cyan);font-weight:600}
+.progbar{height:8px;border-radius:6px;background:var(--line);overflow:hidden;position:relative}
+.progbar i{position:absolute;inset:0;width:0%;background:linear-gradient(90deg,var(--amber),var(--cyan));transition:width .2s;border-radius:6px}
+.progbar.busy i::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.4),transparent);animation:shine 1.2s linear infinite}
+@keyframes shine{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+
+/* frames grid */
+.fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:9px}
+.fcard{position:relative;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:#000;animation:paneIn .4s ease}
+.fcard img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;transition:transform .3s}
+.fcard:hover img{transform:scale(1.06)}
+.fcard figcaption{display:flex;justify-content:space-between;align-items:center;padding:5px 7px;font-family:var(--mono);font-size:9.5px;color:var(--dim)}
+.fcard .fdl{background:none;border:none;color:var(--amber);font-size:13px;padding:0 3px;transition:transform .2s}
+.fcard .fdl:hover{transform:scale(1.3)}
+
+/* scan */
+.scan-block{border:1px solid var(--line);border-radius:8px;padding:15px;background:#0b101d}
+.scan-block h5{font-family:var(--mono);font-size:10px;letter-spacing:.2em;color:var(--faint);margin-bottom:10px;text-transform:uppercase}
+.kv{display:flex;justify-content:space-between;gap:12px;font-family:var(--mono);font-size:12px;padding:4px 0;border-bottom:1px dashed rgba(42,56,84,.4)}
+.kv:last-child{border-bottom:0}
+.kv span{color:var(--dim)} .kv b{color:var(--ink);font-weight:500;text-align:right;word-break:break-all}
+.verdict{border-radius:8px;padding:13px 16px;font-family:var(--mono);font-size:12.5px;letter-spacing:.06em;display:flex;gap:10px;align-items:center}
+.verdict.ok{background:rgba(67,224,140,.08);border:1px solid rgba(67,224,140,.4);color:var(--green)}
+.verdict.warn{background:rgba(255,180,68,.08);border:1px solid rgba(255,180,68,.45);color:var(--amber)}
+.verdict.bad{background:rgba(255,93,93,.08);border:1px solid rgba(255,93,93,.5);color:var(--red)}
+.hex{font-family:var(--mono);font-size:10.5px;line-height:1.7;color:var(--dim);white-space:pre;overflow-x:auto}
+.hex b{color:var(--cyan);font-weight:400}
+.boxrow{display:flex;justify-content:space-between;font-family:var(--mono);font-size:12px;padding:5px 8px;border-radius:5px;margin-bottom:4px;background:rgba(255,255,255,.025)}
+.boxrow.meta{border-left:3px solid var(--red)}
+.boxrow b{color:var(--amber);font-weight:500}
+.threat{display:flex;gap:9px;font-size:12.5px;padding:5px 0;font-family:var(--mono)}
+.threat i{font-style:normal}
+
+/* timeline */
+.tl-wrap{display:none;margin-top:20px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);padding:18px 20px}
+.tl-wrap.on{display:block}
+.tl-head{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:14px;font-family:var(--mono);font-size:12px}
+.tl-head .ro{color:var(--dim)} .tl-head .ro b{color:var(--cyan);font-weight:500}
+.tl{position:relative;height:86px;background:#0a0f1a;border:1px solid var(--line2);border-radius:8px;overflow:hidden;cursor:crosshair;touch-action:none}
+.tl-strip{position:absolute;inset:0;display:flex}
+.tl-strip img{flex:1;height:100%;object-fit:cover;opacity:.5;min-width:0}
+.tl-ticks{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(90deg,rgba(233,237,246,.12) 0 1px,transparent 1px 10%);}
+.tl-shade{position:absolute;top:0;bottom:0;background:rgba(6,9,15,.78);pointer-events:none;z-index:2}
+.tl-shade.l{left:0}.tl-shade.r{right:0}
+.tl-handle{position:absolute;top:0;bottom:0;width:14px;background:var(--cyan);z-index:5;cursor:ew-resize;border-radius:3px;box-shadow:0 0 12px rgba(79,216,239,.5)}
+.tl-handle::after{content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:2px;height:26px;background:#07222b;border-radius:2px}
+.tl-handle.in{margin-left:-2px}.tl-handle.out{margin-left:-12px}
+.tl-ph{position:absolute;top:0;bottom:0;width:2px;background:var(--amber);z-index:6;pointer-events:none;box-shadow:0 0 10px var(--amber)}
+.tl-ph::before{content:"";position:absolute;top:-1px;left:50%;transform:translateX(-50%);border:6px solid transparent;border-top:8px solid var(--amber)}
+.tl-bubble{position:absolute;z-index:8;transform:translate(-50%,-135%);background:#10141f;border:1px solid var(--cyan);color:var(--cyan);font-family:var(--mono);font-size:11px;padding:3px 8px;border-radius:5px;display:none;pointer-events:none;white-space:nowrap}
+.tl-keys{margin-top:12px;font-family:var(--mono);font-size:10.5px;color:var(--faint);letter-spacing:.06em}
+.tl-keys b{color:var(--dim);border:1px solid var(--line2);border-radius:4px;padding:1px 6px;font-weight:400}
+
+/* export result */
+.result{border:1px solid rgba(67,224,140,.4);background:rgba(67,224,140,.05);border-radius:9px;padding:16px;display:none;flex-direction:column;gap:12px}
+.result.on{display:flex;animation:paneIn .4s ease}
+.result .rrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.clean-list{display:flex;flex-direction:column;gap:6px}
+.clean-list li{list-style:none;font-family:var(--mono);font-size:11.5px;color:var(--green);opacity:0;transform:translateX(-8px);animation:chk .4s forwards}
+.clean-list li::before{content:"✓ ";color:var(--green)}
+@keyframes chk{to{opacity:1;transform:none}}
+
+/* ============ PIPELINE ============ */
+.pipe{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-top:60px;position:relative}
+.pipe-line{position:absolute;top:33px;left:4%;right:4%;height:2px;background:repeating-linear-gradient(90deg,var(--line2) 0 10px,transparent 10px 20px);background-size:20px 2px;animation:flow 1s linear infinite;z-index:0}
+@keyframes flow{to{background-position:20px 0}}
+.step{position:relative;z-index:1;padding:0 8px}
+.step .sn{width:66px;height:66px;border-radius:50%;border:1px solid var(--line2);background:var(--panel);display:grid;place-items:center;font-family:var(--disp);font-weight:900;font-size:20px;color:var(--amber);margin-bottom:20px;transition:transform .3s,border-color .3s,box-shadow .3s}
+.step:hover .sn{transform:scale(1.12) rotate(-6deg);border-color:var(--amber);box-shadow:0 0 30px rgba(255,180,68,.25)}
+.step:nth-child(3) .sn{color:var(--cyan)}.step:nth-child(4) .sn{color:var(--green)}.step:nth-child(5) .sn{color:var(--mag)}
+.step h3{font-size:17px;margin-bottom:8px}
+.step p{color:var(--dim);font-size:14px}
+@media(max-width:900px){.pipe{grid-template-columns:1fr 1fr}.pipe-line{display:none}}
+@media(max-width:520px){.pipe{grid-template-columns:1fr}}
+
+/* ============ SECURITY ============ */
+.sec-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:clamp(30px,5vw,70px);align-items:start;margin-top:20px}
+.check-list{display:flex;flex-direction:column;gap:14px;margin-top:28px}
+.check-list li{list-style:none;display:flex;gap:14px;align-items:flex-start;border:1px solid var(--line);border-radius:9px;padding:16px 18px;background:var(--panel);transition:transform .25s,border-color .25s}
+.check-list li:hover{transform:translateX(6px);border-color:var(--green)}
+.check-list .ci{color:var(--green);font-weight:700;flex:none;width:22px;height:22px;border-radius:6px;background:rgba(67,224,140,.12);display:grid;place-items:center;font-size:13px}
+.check-list b{display:block;font-size:15px}
+.check-list span{color:var(--dim);font-size:13.5px}
+.term{border:1px solid var(--line);border-radius:10px;background:#090d16;overflow:hidden;box-shadow:0 30px 70px rgba(0,0,0,.5)}
+.term-bar{display:flex;align-items:center;gap:7px;padding:11px 15px;border-bottom:1px solid var(--line);background:var(--panel)}
+.term-bar i{width:11px;height:11px;border-radius:50%}
+.term-bar i:nth-child(1){background:var(--red)}.term-bar i:nth-child(2){background:var(--amber)}.term-bar i:nth-child(3){background:var(--green)}
+.term-bar span{margin-left:8px;font-family:var(--mono);font-size:11px;color:var(--faint);letter-spacing:.12em}
+.term-body{padding:20px;font-family:var(--mono);font-size:12.5px;line-height:2;color:var(--dim)}
+.term-body .g{color:var(--green)} .term-body .a{color:var(--amber)} .term-body .c{color:var(--cyan)}
+.cursor{display:inline-block;width:8px;height:14px;background:var(--amber);animation:blink 1s steps(1) infinite;vertical-align:middle}
+.pats{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.pat{font-family:var(--mono);font-size:11px;color:var(--red);border:1px solid rgba(255,93,93,.3);background:rgba(255,93,93,.05);border-radius:6px;padding:5px 10px}
+@media(max-width:900px){.sec-grid{grid-template-columns:1fr}}
+
+/* ============ FOOTER ============ */
+footer{border-top:1px solid var(--line);padding:70px 0 40px;position:relative;overflow:hidden}
+.foot-word{font-family:var(--disp);font-weight:900;font-size:clamp(60px,12vw,190px);color:transparent;-webkit-text-stroke:1px var(--line2);text-transform:uppercase;line-height:.9;white-space:nowrap;opacity:.6;user-select:none}
+.foot-grid{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:40px;margin-top:44px}
+.foot-grid h5{font-family:var(--mono);font-size:11px;letter-spacing:.22em;color:var(--faint);text-transform:uppercase;margin-bottom:16px}
+.foot-grid p,.foot-grid li{color:var(--dim);font-size:14px;list-style:none;padding:3px 0}
+.foot-grid li b{color:var(--cyan);font-family:var(--mono);font-weight:400;font-size:12px;border:1px solid var(--line2);border-radius:4px;padding:1px 7px;margin-right:8px}
+.foot-bottom{margin-top:56px;padding-top:22px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-family:var(--mono);font-size:11.5px;color:var(--faint);letter-spacing:.08em}
+@media(max-width:800px){.foot-grid{grid-template-columns:1fr}}
+
+/* ============ MISC ============ */
+.toasts{position:fixed;bottom:22px;right:22px;z-index:300;display:flex;flex-direction:column;gap:10px}
+.toast{background:#10141f;border:1px solid var(--line2);border-left:4px solid var(--amber);border-radius:8px;padding:13px 18px;font-family:var(--mono);font-size:12.5px;color:var(--ink);box-shadow:0 14px 40px rgba(0,0,0,.5);animation:tIn .35s cubic-bezier(.2,.9,.3,1.2);max-width:320px}
+.toast.ok{border-left-color:var(--green)}.toast.err{border-left-color:var(--red)}.toast.info{border-left-color:var(--cyan)}
+.toast.out{animation:tOut .3s forwards}
+@keyframes tIn{from{opacity:0;transform:translateX(40px)}to{opacity:1;transform:none}}
+@keyframes tOut{to{opacity:0;transform:translateX(40px)}}
+.hud{position:fixed;left:20px;bottom:20px;z-index:150;font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;color:var(--dim);background:rgba(10,13,20,.85);border:1px solid var(--line);border-radius:99px;padding:8px 16px;display:flex;align-items:center;gap:9px;backdrop-filter:blur(8px)}
+.hud .dot{width:7px;height:7px;border-radius:50%;background:var(--faint)}
+.hud.on .dot{background:var(--green);box-shadow:0 0 8px var(--green)}
+.hud.rec .dot{background:var(--red);box-shadow:0 0 8px var(--red);animation:blink 1s infinite}
+.reveal{opacity:0;transform:translateY(36px);transition:opacity .8s cubic-bezier(.2,.7,.2,1),transform .8s cubic-bezier(.2,.7,.2,1);transition-delay:var(--d,0s)}
+.reveal.in{opacity:1;transform:none}
+.img-only{display:none!important}
+body.mode-img .img-only{display:flex!important}
+body.mode-img .vid-only{display:none!important}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+  .reveal{opacity:1;transform:none}
+  html{scroll-behavior:auto}
+}
+</style>
 </head>
 <body>
 
-<!-- ============ NOISE / GRAIN LAYER (global, fixed) ============ -->
-<div class="global-grain" aria-hidden="true"></div>
+<div class="prog" id="prog"></div>
+<div class="bg-grid"></div><div class="bg-glow a"></div><div class="bg-glow b"></div><div class="bg-grain"></div>
 
-<!-- ============ TOASTS ============ -->
-<div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="false"></div>
-
-<!-- ============ NAV ============ -->
-<nav class="site-nav" id="siteNav">
-  <a href="#top" class="brand">
-    <img src="assets/logo.svg" alt="" class="brand-mark" width="28" height="28">
-    <span class="brand-word">FRAME<em>FORGE</em></span>
-  </a>
-  <div class="nav-links">
-    <a href="#features">Features</a>
-    <a href="#how">How it works</a>
-    <a href="#upload">Studio</a>
+<!-- ================= TOP BAR ================= -->
+<header class="top" id="top">
+  <div class="top-in">
+    <a class="brand" href="#home"><span class="rec"></span>FRAME<span style="color:var(--amber)">FORGE</span></a>
+    <nav>
+      <a href="#caps">Capabilities</a>
+      <a href="#studio">Studio</a>
+      <a href="#pipeline">Pipeline</a>
+      <a href="#security">Security</a>
+    </nav>
+    <span class="clock mono" id="clock">00:00:00:00</span>
   </div>
-  <div class="nav-actions">
-    <button class="accent-toggle" id="accentToggle" type="button" aria-label="Cycle accent theme" title="Cycle accent theme">
-      <span class="accent-dot" aria-hidden="true"></span>
-    </button>
-    <a href="#upload" class="btn btn-primary btn-sm">Launch studio</a>
-  </div>
-</nav>
+</header>
 
-<main id="top">
-
-  <!-- ============ HERO ============ -->
-  <header class="hero">
-    <div class="hero-bg" aria-hidden="true">
-      <div class="aurora aurora-a"></div>
-      <div class="aurora aurora-b"></div>
+<!-- ================= HERO ================= -->
+<section class="hero" id="home">
+  <div class="sprocket l"></div><div class="sprocket r"></div>
+  <div class="wrap hero-grid">
+    <div class="hero-copy">
+      <span class="h-badge">● 0 BYTES UPLOADED — 100% IN-BROWSER</span>
+      <h1 class="title"><span class="fill">FRAME</span><span class="outl">FORGE</span></h1>
+      <div class="sc-line" id="scLine">CROP ▸ TRIM ▸ EXTRACT ▸ SANITIZE ▸ RENDER</div>
+      <p class="lead">A full non-linear studio that lives in a single static page. Drag real crop handles, scrub a real timeline, pull every frame out of a video as images, and burn every trace of metadata away in a pixel-level re-encode. Your media never touches a server — because there isn't one.</p>
+      <div class="hero-cta">
+        <a href="#studio" class="btn prim">▶ Open the Studio</a>
+        <a href="#pipeline" class="btn ghost">How the pipeline works</a>
+      </div>
+      <div class="hero-specs">
+        <span class="spec-chip"><b>ENGINE</b> Canvas2D + MediaRecorder</span>
+        <span class="spec-chip"><b>AUDIO</b> WebAudio graph</span>
+        <span class="spec-chip"><b>SCAN</b> Magic-byte autopsy</span>
+        <span class="spec-chip"><b>EXPORT</b> VP9 / VP8 / H.264*</span>
+      </div>
     </div>
+    <div class="reel-rig reveal" style="--d:.2s">
+      <div class="reels">
+        <div class="reel"><i style="transform:rotate(0deg)"></i><i style="transform:rotate(60deg)"></i><i style="transform:rotate(120deg)"></i><i style="transform:rotate(180deg)"></i><i style="transform:rotate(240deg)"></i><i style="transform:rotate(300deg)"></i></div>
+        <div class="strip"><span class="ph"></span></div>
+        <div class="reel" style="animation-direction:reverse"><i style="transform:rotate(30deg)"></i><i style="transform:rotate(90deg)"></i><i style="transform:rotate(150deg)"></i><i style="transform:rotate(210deg)"></i><i style="transform:rotate(270deg)"></i><i style="transform:rotate(330deg)"></i></div>
+      </div>
+      <div class="rig-read">
+        <span class="rig-tc" id="heroTC">00:00:00:00</span>
+        <span class="rig-rec"><span class="rec"></span>REC</span>
+      </div>
+      <div class="wave" id="heroWave"></div>
+    </div>
+  </div>
+  <div class="scroll-cue">SCROLL<span class="line"></span></div>
+</section>
 
-    <div class="hero-inner">
-      <div class="hero-copy">
-        <p class="eyebrow" data-reveal>[ CLIENT-SIDE MEDIA STUDIO ]</p>
-        <h1 class="hero-title" id="heroTitle">Every frame.<br>Under your control.</h1>
-        <p class="hero-sub" data-reveal>Crop, trim, extract frames, and strip hidden metadata from your photos and videos — frame-accurate, fully client-side. Nothing you edit here is ever uploaded to a server.</p>
-        <div class="hero-ctas" data-reveal>
-          <a href="#upload" class="btn btn-primary">
-            Start editing
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </a>
-          <a href="#features" class="btn btn-ghost">See what's inside</a>
+<!-- ================= TICKER ================= -->
+<div class="tick"><div class="tick-row" id="tickRow">
+  <span>DRAG-TO-CROP <em>✦</em></span><span>TRIM HANDLES <em>✦</em></span><span>FRAME-BY-FRAME EXTRACTION <em>✦</em></span><span>METADATA INCINERATOR <em>✦</em></span><span>THREAT SCAN <em>✦</em></span><span>REAL-TIME SYNC <em>✦</em></span><span>CLEAN RE-ENCODE <em>✦</em></span><span>ZIP BATCH EXPORT <em>✦</em></span><span>ZERO UPLOAD <em>✦</em></span>
+</div></div>
+
+<!-- ================= CAPABILITIES ================= -->
+<section id="caps">
+  <div class="wrap">
+    <div class="kicker reveal">01 — CAPABILITIES</div>
+    <h2 class="sec-title reveal" style="--d:.05s">Not a mock-up.<br>An actual editing engine.</h2>
+    <p class="sec-sub reveal" style="--d:.1s">Every control below is wired to real pixel, audio and byte-level operations running on your machine.</p>
+    <div class="caps-grid">
+      <div class="cap c1 reveal"><span class="num">/01</span>
+        <div class="ico">⌖</div><h3>Drag-to-Crop Engine</h3>
+        <p>Eight glowing handles + free-move body, rule-of-thirds grid, aspect-lock (1:1, 16:9, 9:16, 4:3, 21:9…), percentage sliders for sub-pixel fine-tuning, and a live W×H badge that talks back while you drag.</p>
+        <div class="mini-crop"><i></i><i></i><i></i><i></i></div>
+      </div>
+      <div class="cap c2 reveal" style="--d:.08s"><span class="num">/02</span>
+        <div class="ico">◫</div><h3>Trim Deck</h3>
+        <p>Cyan in/out handles on a filmstrip timeline with real thumbnails. The playhead obeys your trim window — loop it, snap it, step it frame-by-frame.</p>
+        <div class="mini-tl"><b></b></div>
+      </div>
+      <div class="cap c3 reveal"><span class="num">/03</span><div class="ico">▦</div><h3>Frame Extractor</h3><p>Seek through the video and save every frame as an image at up to 30 fps. Browse the contact grid, download single frames, ZIP the whole set, or flatten it into a contact sheet.</p></div>
+      <div class="cap c4 reveal" style="--d:.08s"><span class="num">/04</span><div class="ico">♨</div><h3>Metadata Incinerator</h3><p>Exports are rebuilt pixel-by-pixel on a fresh canvas. EXIF, GPS, XMP, camera serials, <span class="mono">moov/udta</span> atoms — none of it can survive a re-encode. It's physics, not a promise.</p></div>
+      <div class="cap c5 reveal" style="--d:.16s"><span class="num">/05</span><div class="ico">⛨</div><h3>Deep-Threat Scan</h3><p>Magic-byte identification, MP4/PNG/JPEG structure autopsy, and a hunt for executable, script and polyglot payloads hiding inside the media bytes.</p></div>
+      <div class="cap c6 reveal" style="--d:.1s"><span class="num">/06</span>
+        <div><h3>Real-Time Sync Engine</h3><p>Every control is two-way bound: drag a handle and the sliders move, move a slider and the overlay moves, drop a trim handle and the playhead, timecodes and export plan all update in the same frame. What you see is exactly what renders.</p></div>
+        <div class="mini-crop" style="width:150px;height:90px"><i></i><i></i><i></i><i></i></div>
+      </div>
+    </div>
+    <div class="stats reveal">
+      <div class="stat"><b data-to="0" data-suf=" B">0</b><span>leaves your machine</span></div>
+      <div class="stat"><b data-to="60" data-suf=" fps">0</b><span>render pipeline</span></div>
+      <div class="stat"><b data-to="8" data-suf="">0</b><span>live crop handles</span></div>
+      <div class="stat"><b data-to="100" data-suf="%">0</b><span>client-side, offline-ready</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= STUDIO ================= -->
+<section id="studio">
+  <div class="wrap">
+    <div class="kicker reveal">02 — THE STUDIO</div>
+    <h2 class="sec-title reveal" style="--d:.05s">Drop media. Start forging.</h2>
+    <p class="sec-sub reveal" style="--d:.1s">Video or image. It's scanned on contact, then handed to the deck. Keyboard: <span class="mono" style="color:var(--cyan)">Space</span> play · <span class="mono" style="color:var(--cyan)">←/→</span> seek · <span class="mono" style="color:var(--cyan)">M</span> mute · <span class="mono" style="color:var(--cyan)">I/O</span> trim in/out.</p>
+
+    <div class="deck reveal" style="--d:.15s">
+      <!-- PREVIEW COLUMN -->
+      <div class="preview-col">
+        <input type="file" id="fileIn" accept="video/*,image/*" hidden>
+        <div class="dropzone" id="drop">
+          <div class="dz-ico">🎞️</div>
+          <h3>Drop your video or image here</h3>
+          <p>…or click to browse. You can also paste an image from the clipboard.</p>
+          <button class="btn prim dz-btn" id="browseBtn" type="button">⇪ Browse files</button>
+          <span class="dz-note">● PROCESSED LOCALLY — NOTHING IS UPLOADED</span>
         </div>
-        <ul class="hero-formats" data-reveal aria-label="Supported formats">
-          <li>MP4</li><li>MOV</li><li>WEBM</li><li>MKV</li><li>PNG</li><li>JPG</li><li>WEBP</li><li>GIF</li>
+
+        <div class="stage" id="stage"><span class="ck"></span>
+          <div class="stage-fit" id="stageFit">
+            <video id="vid" playsinline preload="auto" style="display:none"></video>
+            <img id="imgEl" alt="Loaded media preview" style="display:none">
+            <div class="shade" id="shT"></div><div class="shade" id="shB"></div><div class="shade" id="shL"></div><div class="shade" id="shR"></div>
+            <div class="cropbox" id="cropBox">
+              <div class="grid3"></div>
+              <i class="hnd" data-d="nw"></i><i class="hnd" data-d="n"></i><i class="hnd" data-d="ne"></i><i class="hnd" data-d="e"></i>
+              <i class="hnd" data-d="se"></i><i class="hnd" data-d="s"></i><i class="hnd" data-d="sw"></i><i class="hnd" data-d="w"></i>
+              <div class="crop-badge" id="cropBadge"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="transport" id="transport">
+          <button class="tbtn" id="btnStepB" title="Previous frame">⏮︎</button>
+          <button class="tbtn big" id="btnPlay" title="Play / Pause (Space)">▶</button>
+          <button class="tbtn" id="btnStepF" title="Next frame">⏭︎</button>
+          <span class="tc"><b id="tCur">00:00.00</b> / <span id="tDur">00:00.00</span></span>
+          <button class="tbtn" id="btnMute" title="Mute (M)">🔊</button>
+          <input type="range" class="vol" id="vol" min="0" max="1" step="0.01" value="1" title="Volume">
+          <select class="spd" id="spd" title="Playback speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+          <canvas class="vu" id="vu" width="96" height="30" title="Audio level"></canvas>
+          <span class="spacer"></span>
+          <label class="tgl"><input type="checkbox" id="loopTgl" checked>LOOP TRIM</label>
+          <button class="tbtn" id="btnSnap" title="Snapshot current frame">📸</button>
+          <button class="tbtn" id="btnFs" title="Fullscreen">⛶</button>
+        </div>
+
+        <!-- TIMELINE -->
+        <div class="tl-wrap vid-only" id="tlWrap">
+          <div class="tl-head">
+            <span class="ro">IN <b id="roIn">00:00.00</b></span>
+            <span class="ro">OUT <b id="roOut">00:00.00</b></span>
+            <span class="ro">LENGTH <b id="roLen">0.00s</b></span>
+            <span class="spacer"></span>
+            <button class="btn ghost sm" id="setInBtn">Set IN (I)</button>
+            <button class="btn ghost sm" id="setOutBtn">Set OUT (O)</button>
+            <button class="btn ghost sm" id="trimReset">Reset</button>
+          </div>
+          <div class="tl" id="tl">
+            <div class="tl-strip" id="tlStrip"></div>
+            <div class="tl-ticks"></div>
+            <div class="tl-shade l" id="shadeL"></div><div class="tl-shade r" id="shadeR"></div>
+            <div class="tl-handle in" id="hIn" title="Trim start — drag me"></div>
+            <div class="tl-handle out" id="hOut" title="Trim end — drag me"></div>
+            <div class="tl-ph" id="ph"></div>
+            <div class="tl-bubble" id="tlBubble"></div>
+          </div>
+          <div class="tl-keys"><b>I</b> set in at playhead &nbsp; <b>O</b> set out at playhead &nbsp; <b>⇧←/→</b> jump 5s &nbsp; <b>Space</b> play/pause — playback is clamped to the trim window</div>
+        </div>
+      </div>
+
+      <!-- INSPECTOR -->
+      <div class="inspector">
+        <div class="ins-lock" id="insLock"><div><div class="pulse"></div>AWAITING MEDIA<br><span style="color:var(--amber)">load a file to unlock the deck</span></div></div>
+        <div class="tabs">
+          <button class="tab active" data-tab="crop">Crop·Size</button>
+          <button class="tab vid-only" data-tab="trim">Trim</button>
+          <button class="tab vid-only" data-tab="frames">Frames</button>
+          <button class="tab" data-tab="look">Look</button>
+          <button class="tab" data-tab="scan">Scan</button>
+          <button class="tab" data-tab="export">Export</button>
+        </div>
+
+        <!-- CROP & SIZE -->
+        <div class="pane active" id="pane-crop">
+          <div><h4>Aspect ratio</h4>
+            <div class="chiprow" id="aspectChips">
+              <button class="chip on" data-r="">FREE</button><button class="chip" data-r="1">1:1</button><button class="chip" data-r="1.7778">16:9</button><button class="chip" data-r="0.5625">9:16</button><button class="chip" data-r="1.3333">4:3</button><button class="chip" data-r="0.75">3:4</button><button class="chip" data-r="2.3333">21:9</button>
+            </div>
+          </div>
+          <div>
+            <h4>Fine-tune <span id="cropPx" style="color:var(--cyan);float:right"></span></h4>
+            <div class="field"><label>X offset <output id="oCx">0%</output></label><input type="range" id="cx" min="0" max="100" step="0.1" value="0"></div>
+            <div class="field"><label>Y offset <output id="oCy">0%</output></label><input type="range" id="cy" min="0" max="100" step="0.1" value="0"></div>
+            <div class="field"><label>Width <output id="oCw">100%</output></label><input type="range" id="cw" min="4" max="100" step="0.1" value="100"></div>
+            <div class="field"><label>Height <output id="oCh">100%</output></label><input type="range" id="ch" min="4" max="100" step="0.1" value="100"></div>
+          </div>
+          <div class="row2">
+            <button class="btn ghost sm" id="cropReset">⟲ Reset crop</button>
+            <button class="btn ghost sm" id="cropCenter">◎ Center crop</button>
+          </div>
+          <div class="chiprow img-only">
+            <button class="chip" id="rotL">⟲ ROTATE 90°</button><button class="chip" id="rotR">⟳ ROTATE 90°</button>
+            <button class="chip" id="flipH">⇋ MIRROR H</button><button class="chip" id="flipV">⇵ MIRROR V</button>
+          </div>
+          <div>
+            <h4>Output resolution</h4>
+            <div class="row2">
+              <div class="field"><label>WIDTH px</label><input class="num" type="number" id="outW" min="16" max="7680" value="1280"></div>
+              <div class="field"><label>HEIGHT px</label><input class="num" type="number" id="outH" min="16" max="7680" value="720"></div>
+            </div>
+            <div style="margin-top:10px"><label class="tgl"><input type="checkbox" id="lockOut" checked>FOLLOW CROP RATIO</label></div>
+            <div class="chiprow" style="margin-top:10px" id="sizeChips">
+              <button class="chip" data-w="3840">4K</button><button class="chip" data-w="1920">1080p</button><button class="chip on" data-w="1280">720p</button><button class="chip" data-w="854">480p</button><button class="chip" data-w="1080" data-sq="1">SQUARE 1080</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TRIM -->
+        <div class="pane" id="pane-trim">
+          <div class="row2">
+            <div class="field"><label>IN POINT (s)</label><input class="num" type="number" id="inNum" step="0.01" min="0" value="0"></div>
+            <div class="field"><label>OUT POINT (s)</label><input class="num" type="number" id="outNum" step="0.01" min="0" value="0"></div>
+          </div>
+          <div class="scan-block"><h5>Selection</h5>
+            <div class="kv"><span>Duration</span><b id="trimDur">0.00 s</b></div>
+            <div class="kv"><span>Frames @ est. fps</span><b id="trimFrames">—</b></div>
+          </div>
+          <div class="row2">
+            <button class="btn ghost sm" id="jumpIn">⏮ Jump to IN</button>
+            <button class="btn ghost sm" id="jumpOut">⏭ Jump to OUT</button>
+          </div>
+          <p class="note">Drag the <b>cyan handles</b> on the timeline below the preview — or type exact seconds above. Playback and exports are both clamped to this window. Everything stays in sync in real time.</p>
+        </div>
+
+        <!-- FRAMES -->
+        <div class="pane" id="pane-frames">
+          <div class="row2">
+            <div class="field"><label>EXTRACTION RATE</label>
+              <select class="num" id="fRate"><option value="1">1 fps</option><option value="2">2 fps</option><option value="5" selected>5 fps</option><option value="10">10 fps</option><option value="15">15 fps</option><option value="24">24 fps</option><option value="30">30 fps</option><option value="est">Every source frame</option></select>
+            </div>
+            <div class="field"><label>RANGE</label>
+              <select class="num" id="fRange"><option value="trim">Trim window</option><option value="full">Full video</option></select>
+            </div>
+          </div>
+          <label class="tgl"><input type="checkbox" id="fCrop">APPLY CURRENT CROP TO FRAMES</label>
+          <div class="row2">
+            <button class="btn prim sm" id="btnExtract">▦ Extract frames</button>
+            <button class="btn red sm" id="fCancel" disabled>✕ Cancel</button>
+          </div>
+          <div class="progbar" id="fProgWrap" style="display:none"><i id="fProg"></i></div>
+          <p class="note" id="fStatus">Frames are rendered at source resolution by seeking the decoder and painting each frame to a canvas — real pixels, not thumbnails.</p>
+          <div class="chiprow" id="fTools" style="display:none">
+            <span class="chip on" id="fCount">0 frames</span>
+            <button class="chip" id="btnZip">⇩ DOWNLOAD ALL (.ZIP)</button>
+            <button class="chip" id="btnSheet">▤ CONTACT SHEET</button>
+            <button class="chip" id="fClear">✕ CLEAR</button>
+          </div>
+          <div class="fgrid" id="fGrid"></div>
+        </div>
+
+        <!-- LOOK -->
+        <div class="pane" id="pane-look">
+          <div class="chiprow" id="lookChips">
+            <button class="chip on" data-p="none">NONE</button><button class="chip" data-p="punch">PUNCH</button><button class="chip" data-p="noir">NOIR</button><button class="chip" data-p="fade">FADE</button><button class="chip" data-p="warm">WARM</button>
+          </div>
+          <div class="field"><label>Brightness <output id="oFb">100%</output></label><input type="range" id="fl-b" min="0" max="200" value="100"></div>
+          <div class="field"><label>Contrast <output id="oFc">100%</output></label><input type="range" id="fl-c" min="0" max="200" value="100"></div>
+          <div class="field"><label>Saturation <output id="oFs">100%</output></label><input type="range" id="fl-s" min="0" max="200" value="100"></div>
+          <div class="field"><label>Grain-free B&amp;W <output id="oFg">0%</output></label><input type="range" id="fl-g" min="0" max="100" value="0"></div>
+          <p class="note">Applied live via CSS filters and <b>baked into every export</b> (canvas <span class="mono">ctx.filter</span>). What you grade is what renders.</p>
+        </div>
+
+        <!-- SCAN -->
+        <div class="pane" id="pane-scan">
+          <button class="btn ghost sm" id="btnRescan">⟳ Re-run deep scan</button>
+          <div id="scanBody"><p class="note">Load a file to run the forensic pass: magic bytes, container structure, embedded metadata inventory and threat-pattern hunt.</p></div>
+        </div>
+
+        <!-- EXPORT -->
+        <div class="pane" id="pane-export">
+          <div class="vid-only" style="display:flex;flex-direction:column;gap:14px">
+            <div class="row2">
+              <div class="field"><label>FORMAT</label>
+                <select class="num" id="exFormat"><option value="auto">Auto (best supported)</option><option value="video/webm;codecs=vp9,opus">WebM · VP9 + Opus</option><option value="video/webm;codecs=vp8,opus">WebM · VP8 + Opus</option><option value="video/webm">WebM · default</option><option value="video/mp4">MP4 (Safari)</option></select>
+              </div>
+              <div class="field"><label>CANVAS FPS</label>
+                <select class="num" id="exFps"><option value="30" selected>30</option><option value="60">60</option><option value="24">24</option></select>
+              </div>
+            </div>
+            <div class="field"><label>Bitrate <output id="oBr">8 Mbps</output></label><input type="range" id="exBitrate" min="1" max="24" value="8"></div>
+            <label class="tgl"><input type="checkbox" id="exAudio" checked>INCLUDE AUDIO TRACK</label>
+            <label class="tgl"><input type="checkbox" id="exMutePrev" checked>SILENCE PREVIEW WHILE RENDERING</label>
+            <button class="btn prim" id="btnRender">⏺ Render clean export</button>
+            <button class="btn red sm" id="exCancel" style="display:none">✕ Abort render</button>
+            <div class="progbar" id="exProgWrap" style="display:none"><i id="exProg"></i></div>
+            <p class="note" id="exStatus">The render plays your trim window, paints every cropped frame onto a canvas captured at up to 60 fps, routes audio through a WebAudio graph, and records a <b>brand-new container</b>. Keep this tab visible while rendering.</p>
+          </div>
+
+          <div class="img-only" style="flex-direction:column;gap:14px">
+            <div class="row2">
+              <div class="field"><label>FORMAT</label>
+                <select class="num" id="imgFormat"><option value="image/png">PNG (lossless)</option><option value="image/jpeg">JPEG</option><option value="image/webp">WebP</option></select>
+              </div>
+              <div class="field"><label>QUALITY <output id="oIq">0.92</output></label><input type="range" id="imgQ" min="0.3" max="1" step="0.01" value="0.92"></div>
+            </div>
+            <button class="btn prim" id="btnImgRender">⬇ Render &amp; download image</button>
+            <p class="note">Re-encoding through a canvas <b>destroys all EXIF / XMP / GPS data</b> — the output contains only pixels.</p>
+          </div>
+
+          <div class="result" id="exResult">
+            <div class="rrow"><span style="font-family:var(--mono);font-size:11px;letter-spacing:.2em;color:var(--green)">✓ CLEAN FILE READY</span></div>
+            <input class="num" id="exName" value="forged.webm">
+            <div class="rrow" id="exMeta" style="font-family:var(--mono);font-size:11.5px;color:var(--dim)"></div>
+            <ul class="clean-list" id="cleanList"></ul>
+            <div class="rrow">
+              <button class="btn prim sm" id="btnDl">⇩ Download</button>
+              <button class="btn ghost sm" id="btnOpen">↗ Open in tab</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= PIPELINE ================= -->
+<section id="pipeline">
+  <div class="wrap">
+    <div class="kicker reveal">03 — PIPELINE</div>
+    <h2 class="sec-title reveal" style="--d:.05s">Four stages. Zero servers.</h2>
+    <div class="pipe">
+      <div class="pipe-line"></div>
+      <div class="step reveal"><div class="sn">01</div><h3>Ingest</h3><p>Drag, browse or paste. The file is read straight from disk into an object URL — it never leaves the tab.</p></div>
+      <div class="step reveal" style="--d:.1s"><div class="sn">02</div><h3>Autopsy</h3><p>Magic bytes identify the true container. MP4 boxes, PNG chunks and JPEG segments are walked and inventoried; threat patterns are hunted.</p></div>
+      <div class="step reveal" style="--d:.2s"><div class="sn">03</div><h3>Edit</h3><p>Crop, trim, grade, speed, rotate — every parameter is two-way bound and previewed on the actual decoder output in real time.</p></div>
+      <div class="step reveal" style="--d:.3s"><div class="sn">04</div><h3>Clean render</h3><p>A fresh canvas + WebAudio graph is recorded into a brand-new container. Original metadata is structurally impossible to carry over.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= SECURITY ================= -->
+<section id="security">
+  <div class="wrap">
+    <div class="kicker reveal">04 — SECURITY MODEL</div>
+    <div class="sec-grid">
+      <div>
+        <h2 class="sec-title reveal">Nothing leaves<br>this tab.</h2>
+        <p class="sec-sub reveal" style="--d:.05s">Most "online editors" upload your footage to a server. Frameforge is a static page: open DevTools → Network and watch zero requests carrying your media. The sanitization isn't a filter — it's a rebuild.</p>
+        <ul class="check-list">
+          <li class="reveal"><span class="ci">✓</span><div><b>Metadata incineration</b><span>Re-encoding from canvas keeps only pixels and audio samples. GPS, device IDs, software tags, thumbnails-in-metadata: gone.</span></div></li>
+          <li class="reveal" style="--d:.08s"><span class="ci">✓</span><div><b>Polyglot detection</b><span>Files claiming to be media but carrying PE/ELF executables, scripts, HTML or archives get flagged before you share them.</span></div></li>
+          <li class="reveal" style="--d:.16s"><span class="ci">✓</span><div><b>Structure transparency</b><span>You see the actual container atoms/chunks of your file, including which ones carry metadata — with a live hex dump.</span></div></li>
+          <li class="reveal" style="--d:.24s"><span class="ci">✓</span><div><b>Offline capable</b><span>Save this page, cut your internet, keep editing. Only fonts and the ZIP library come from CDNs.</span></div></li>
         </ul>
       </div>
-
-      <div class="hero-frame" aria-hidden="true">
-        <div class="viewfinder" id="viewfinder">
-          <span class="bracket bracket-tl"></span>
-          <span class="bracket bracket-tr"></span>
-          <span class="bracket bracket-bl"></span>
-          <span class="bracket bracket-br"></span>
-          <div class="viewfinder-grid">
-            <span></span><span></span><span></span>
+      <div class="reveal" style="--d:.15s">
+        <div class="term">
+          <div class="term-bar"><i></i><i></i><i></i><span>frameforge — deep-scan</span></div>
+          <div class="term-body">
+<span class="c">$ forge scan</span> input.mp4<br>
+<span class="g">✔</span> magic bytes ........ <span class="a">ftyp / MP4 (isom)</span><br>
+<span class="g">✔</span> container walk ..... <span class="a">ftyp → moov → mdat</span><br>
+<span class="g">✔</span> moov/udta atoms .... <span class="a">metadata carriers (destroyed on export)</span><br>
+<span class="g">✔</span> script payloads .... <span class="g">none</span><br>
+<span class="g">✔</span> PE / ELF headers ... <span class="g">none</span><br>
+<span class="g">✔</span> archive polyglot ... <span class="g">none</span><br>
+<span class="c">VERDICT:</span> <span class="g">CLEAN — safe to edit</span> <span class="cursor"></span>
           </div>
-          <div class="viewfinder-scanline"></div>
-          <div class="viewfinder-clip"></div>
-          <div class="viewfinder-wave" id="demoWave"></div>
-          <div class="viewfinder-readout">
-            <span class="tc" id="demoTimecode">00:00:00:00</span>
-            <span class="res">1920×1080 · 29.97fps</span>
-          </div>
-          <span class="rec-dot">REC</span>
+        </div>
+        <div class="pats">
+          <span class="pat">&lt;script</span><span class="pat">&lt;?php</span><span class="pat">&lt;svg</span><span class="pat">MZ▒▒</span><span class="pat">.ELF</span><span class="pat">PK\x03\x04</span><span class="pat">%PDF</span><span class="pat">javascript:</span><span class="pat">data:text/html</span><span class="pat">&lt;iframe</span>
         </div>
       </div>
-    </div>
-
-    <button class="scroll-cue" id="scrollCue" type="button" aria-label="Scroll to features">
-      <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M4 7L9 12L14 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    </button>
-  </header>
-
-  <!-- ============ MARQUEE ============ -->
-  <div class="marquee" aria-hidden="true">
-    <div class="marquee-track">
-      <span>FRAME-ACCURATE TRIM</span><span class="dot">•</span>
-      <span>METADATA SANITIZED</span><span class="dot">•</span>
-      <span>ZERO UPLOAD</span><span class="dot">•</span>
-      <span>REAL H.264 EXPORT</span><span class="dot">•</span>
-      <span>FRAME-ACCURATE TRIM</span><span class="dot">•</span>
-      <span>METADATA SANITIZED</span><span class="dot">•</span>
-      <span>ZERO UPLOAD</span><span class="dot">•</span>
-      <span>REAL H.264 EXPORT</span><span class="dot">•</span>
     </div>
   </div>
+</section>
 
-  <!-- ============ FEATURES ============ -->
-  <section class="features" id="features">
-    <div class="section-head">
-      <p class="eyebrow" data-reveal>[ CAPABILITIES ]</p>
-      <h2 data-reveal>A full edit bay, running in a browser tab.</h2>
-      <p class="section-sub" data-reveal>Every tool below runs on-device with a real WebAssembly build of FFmpeg — not a mock, not a demo.</p>
+<!-- ================= FOOTER ================= -->
+<footer>
+  <div class="wrap">
+    <div class="foot-word reveal">Frameforge</div>
+    <div class="foot-grid">
+      <div class="reveal"><h5>The studio</h5><p>A single-file, static, local-first editing deck. Drag-crop a video, forge it, and export something genuinely clean. View source — the whole engine is right there.</p></div>
+      <div class="reveal" style="--d:.1s"><h5>Shortcuts</h5><ul>
+        <li><b>Space</b> play / pause</li><li><b>← →</b> seek 1s (⇧ = 5s)</li><li><b>M</b> mute / unmute</li><li><b>I / O</b> trim in / out at playhead</li><li><b>S</b> snapshot frame</li>
+      </ul></div>
+      <div class="reveal" style="--d:.2s"><h5>Engine</h5><ul>
+        <li>Canvas2D frame pipeline</li><li>MediaRecorder capture</li><li>WebAudio routing graph</li><li>requestVideoFrameCallback fps probe</li><li>JSZip batch export</li>
+      </ul></div>
     </div>
-    <div class="feature-grid">
-      <article class="feature-card" data-reveal>
-        <p class="tag">[CROP]</p>
-        <h3>Drag-to-crop, pixel-true</h3>
-        <p>Eight-point drag handles, a dimmed mask, and a live rule-of-thirds grid. Lock to 1:1, 16:9, 9:16, 4:3 or set a custom ratio.</p>
-      </article>
-      <article class="feature-card" data-reveal>
-        <p class="tag">[RESIZE]</p>
-        <h3>Synced sliders, real output</h3>
-        <p>Width and height sliders stay linked to numeric fields and an aspect-lock toggle, with the preview updating on every drag.</p>
-      </article>
-      <article class="feature-card" data-reveal>
-        <p class="tag">[TRIM]</p>
-        <h3>Waveform-accurate cuts</h3>
-        <p>Drag in/out handles across a real decoded waveform. Zoom in for frame-level precision on long clips.</p>
-      </article>
-      <article class="feature-card" data-reveal>
-        <p class="tag">[FRAMES]</p>
-        <h3>Every frame, catalogued</h3>
-        <p>Pull every frame — or every Nth — as PNGs. Browse them in a gallery, download one or zip the lot.</p>
-      </article>
-      <article class="feature-card" data-reveal>
-        <p class="tag">[AUDIO]</p>
-        <h3>Mute or remove entirely</h3>
-        <p>Toggle mute for preview, or strip the audio track completely from the exported file.</p>
-      </article>
-      <article class="feature-card" data-reveal>
-        <p class="tag">[SANITIZE]</p>
-        <h3>Metadata scrubbed clean</h3>
-        <p>Every export is freshly re-encoded from decoded pixels and audio — never your original file's raw bytes.</p>
-      </article>
-      <article class="feature-card" data-reveal>
-        <p class="tag">[EXPORT]</p>
-        <h3>Real encoding, live log</h3>
-        <p>Genuine H.264/AAC output via WebAssembly, with a live progress bar and an expandable processing log.</p>
-      </article>
-      <article class="feature-card" data-reveal>
-        <p class="tag">[SHORTCUTS]</p>
-        <h3>Built for fast hands</h3>
-        <p>Space to play, I/O to set in/out points, M to mute — the editor responds to a keyboard the way real tools do.</p>
-      </article>
+    <div class="foot-bottom">
+      <span>© <span id="yr"></span> FRAMEFORGE — built as one static file</span>
+      <span>*codec availability depends on your browser</span>
     </div>
-  </section>
-
-  <!-- ============ HOW IT WORKS ============ -->
-  <section class="how" id="how">
-    <div class="section-head">
-      <p class="eyebrow" data-reveal>[ WORKFLOW ]</p>
-      <h2 data-reveal>Three steps. No round trip to a server.</h2>
-    </div>
-    <ol class="how-steps">
-      <li data-reveal>
-        <span class="step-index">01</span>
-        <h3>Drop your file</h3>
-        <p>Video or image, up to whatever your browser tab can comfortably hold in memory. It never leaves this device.</p>
-      </li>
-      <li data-reveal>
-        <span class="step-index">02</span>
-        <h3>Adjust</h3>
-        <p>Crop, trim, resize, pull frames, mute, and inspect metadata — with a live preview at every step.</p>
-      </li>
-      <li data-reveal>
-        <span class="step-index">03</span>
-        <h3>Export</h3>
-        <p>A freshly encoded, metadata-clean file, built on-device and handed straight back to you.</p>
-      </li>
-    </ol>
-  </section>
-
-  <!-- ============ UPLOAD ============ -->
-  <section class="upload-section" id="upload">
-    <div class="section-head">
-      <p class="eyebrow" data-reveal>[ STUDIO ]</p>
-      <h2 data-reveal>Bring in a file to begin.</h2>
-    </div>
-
-    <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Upload a video or image file">
-      <input type="file" id="fileInput" accept="video/*,image/*" multiple hidden>
-      <svg class="dropzone-icon" width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden="true">
-        <path d="M20 25V6M20 6L13 13M20 6L27 13" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M6 27V31a3 3 0 0 0 3 3h22a3 3 0 0 0 3-3v-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-      <p class="dropzone-title">Drop a video or image here</p>
-      <p class="dropzone-sub">or click to browse — everything stays on this device</p>
-    </div>
-
-    <div class="media-list" id="mediaList" aria-live="polite"></div>
-  </section>
-
-  <!-- ============ EDITOR WORKSPACE ============ -->
-  <section class="editor" id="editor" hidden>
-    <div class="editor-top">
-      <div class="editor-file-info">
-        <button class="btn-icon" id="backToLibrary" type="button" aria-label="Back to your files">
-          <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M11 4L6 9L11 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
-        <div class="editor-file-text">
-          <span class="editor-file-name" id="editorFileName">—</span>
-          <span class="editor-file-meta" id="editorFileMeta">—</span>
-        </div>
-      </div>
-      <div class="editor-actions">
-        <span class="engine-status" id="engineStatus" title="FFmpeg WebAssembly engine">
-          <span class="engine-dot"></span> Engine idle
-        </span>
-        <button class="btn-icon" id="logToggle" type="button" aria-label="Toggle processing log" aria-expanded="false">
-          <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M3 4h12M3 9h12M3 14h7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-        </button>
-      </div>
-    </div>
-
-    <div class="editor-body">
-      <div class="editor-preview">
-        <div class="preview-stage" id="previewStage">
-          <div class="preview-media-wrap" id="previewMediaWrap"></div>
-          <div class="crop-overlay" id="cropOverlay" hidden>
-            <div class="crop-mask crop-mask-t"></div>
-            <div class="crop-mask crop-mask-b"></div>
-            <div class="crop-mask crop-mask-l"></div>
-            <div class="crop-mask crop-mask-r"></div>
-            <div class="crop-rect" id="cropRect">
-              <div class="crop-grid"><span></span><span></span><span></span></div>
-              <div class="crop-handle" data-handle="move" data-cursor="move"></div>
-              <div class="crop-handle" data-handle="n" data-cursor="ns"></div>
-              <div class="crop-handle" data-handle="s" data-cursor="ns"></div>
-              <div class="crop-handle" data-handle="e" data-cursor="ew"></div>
-              <div class="crop-handle" data-handle="w" data-cursor="ew"></div>
-              <div class="crop-handle" data-handle="nw" data-cursor="nwse"></div>
-              <div class="crop-handle" data-handle="se" data-cursor="nwse"></div>
-              <div class="crop-handle" data-handle="ne" data-cursor="nesw"></div>
-              <div class="crop-handle" data-handle="sw" data-cursor="nesw"></div>
-            </div>
-          </div>
-          <div class="stage-empty" id="stageEmpty">No file selected</div>
-        </div>
-
-        <div class="preview-controls" id="previewControls" hidden>
-          <button class="btn-icon" id="playPause" type="button" aria-label="Play or pause">
-            <svg id="playIcon" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.8v10.4c0 .8.9 1.3 1.6.9l8.4-5.2a1 1 0 0 0 0-1.8L5.6 1.9C4.9 1.5 4 2 4 2.8Z"/></svg>
-          </button>
-          <span class="tc" id="currentTimeReadout">00:00:00</span>
-          <div class="timeline" id="timeline">
-            <canvas id="waveformCanvas" class="waveform-canvas"></canvas>
-            <div class="timeline-dim timeline-dim-l" id="timelineDimL"></div>
-            <div class="timeline-dim timeline-dim-r" id="timelineDimR"></div>
-            <div class="timeline-range" id="timelineRange"></div>
-            <div class="playhead" id="playhead"></div>
-            <div class="trim-handle trim-handle-in" id="trimIn" tabindex="0" role="slider" aria-label="Trim in point"><span class="trim-flag">IN</span></div>
-            <div class="trim-handle trim-handle-out" id="trimOut" tabindex="0" role="slider" aria-label="Trim out point"><span class="trim-flag">OUT</span></div>
-          </div>
-          <span class="tc" id="durationReadout">00:00:00</span>
-          <button class="btn-icon" id="muteToggle" type="button" aria-label="Mute or unmute preview">
-            <svg id="volIcon" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 6h2.6L8 3.4v9.2L4.6 10H2V6Z" fill="currentColor"/><path d="M10.5 5.5a3.5 3.5 0 0 1 0 5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
-          </button>
-        </div>
-        <div class="timeline-zoom" id="timelineZoomWrap" hidden>
-          <label for="timelineZoom">Zoom</label>
-          <input type="range" id="timelineZoom" min="1" max="8" step="0.5" value="1">
-        </div>
-      </div>
-
-      <div class="editor-panel">
-        <div class="tabs" id="editorTabs" role="tablist">
-          <button role="tab" class="tab-btn is-active" data-tab="crop" aria-selected="true">Crop &amp; Resize</button>
-          <button role="tab" class="tab-btn" data-tab="trim" aria-selected="false">Trim</button>
-          <button role="tab" class="tab-btn" data-tab="frames" aria-selected="false">Frames</button>
-          <button role="tab" class="tab-btn" data-tab="audio" aria-selected="false">Audio</button>
-          <button role="tab" class="tab-btn" data-tab="metadata" aria-selected="false">Metadata</button>
-          <button role="tab" class="tab-btn" data-tab="export" aria-selected="false">Export</button>
-          <span class="tab-indicator" id="tabIndicator"></span>
-        </div>
-
-        <div class="tab-panels">
-
-          <!-- CROP & RESIZE -->
-          <div class="tab-panel is-active" data-panel="crop">
-            <div class="control-group">
-              <p class="control-label">Aspect ratio</p>
-              <div class="chip-row" id="aspectChips">
-                <button class="chip is-active" data-ratio="free">Free</button>
-                <button class="chip" data-ratio="1:1">1:1</button>
-                <button class="chip" data-ratio="16:9">16:9</button>
-                <button class="chip" data-ratio="9:16">9:16</button>
-                <button class="chip" data-ratio="4:3">4:3</button>
-                <button class="chip" data-ratio="3:2">3:2</button>
-              </div>
-            </div>
-            <div class="control-group grid-2">
-              <div class="field">
-                <label for="cropX">X</label>
-                <input type="range" id="cropXSlider" min="0" max="100" step="0.1" value="0">
-                <input type="number" id="cropX" min="0" max="100" step="0.1" value="0">
-              </div>
-              <div class="field">
-                <label for="cropY">Y</label>
-                <input type="range" id="cropYSlider" min="0" max="100" step="0.1" value="0">
-                <input type="number" id="cropY" min="0" max="100" step="0.1" value="0">
-              </div>
-              <div class="field">
-                <label for="cropW">Width %</label>
-                <input type="range" id="cropWSlider" min="1" max="100" step="0.1" value="100">
-                <input type="number" id="cropW" min="1" max="100" step="0.1" value="100">
-              </div>
-              <div class="field">
-                <label for="cropH">Height %</label>
-                <input type="range" id="cropHSlider" min="1" max="100" step="0.1" value="100">
-                <input type="number" id="cropH" min="1" max="100" step="0.1" value="100">
-              </div>
-            </div>
-            <div class="control-group">
-              <p class="control-label">Output size</p>
-              <div class="grid-2">
-                <div class="field">
-                  <label for="outW">Width (px)</label>
-                  <input type="range" id="outWSlider" min="16" max="7680" step="2" value="1920">
-                  <input type="number" id="outW" min="16" max="7680" step="2" value="1920">
-                </div>
-                <div class="field">
-                  <label for="outH">Height (px)</label>
-                  <input type="range" id="outHSlider" min="16" max="4320" step="2" value="1080">
-                  <input type="number" id="outH" min="16" max="4320" step="2" value="1080">
-                </div>
-              </div>
-              <label class="checkbox-row">
-                <input type="checkbox" id="lockAspect" checked>
-                <span>Lock output to crop aspect ratio</span>
-              </label>
-            </div>
-            <div class="control-group">
-              <p class="control-label">Live result preview</p>
-              <canvas id="cropPreviewCanvas" class="crop-preview-canvas"></canvas>
-              <span class="readout-line" id="cropReadout">0,0 · 100%×100% → 1920×1080</span>
-            </div>
-            <button class="btn btn-ghost btn-block" id="cropReset" type="button">Reset crop</button>
-          </div>
-
-          <!-- TRIM -->
-          <div class="tab-panel" data-panel="trim">
-            <div class="control-group grid-2">
-              <div class="field">
-                <label for="trimInTime">In point</label>
-                <input type="text" id="trimInTime" class="mono-input" value="00:00:00.000">
-              </div>
-              <div class="field">
-                <label for="trimOutTime">Out point</label>
-                <input type="text" id="trimOutTime" class="mono-input" value="00:00:00.000">
-              </div>
-            </div>
-            <p class="readout-line" id="trimDurationReadout">Selected duration: 00:00:00.000</p>
-            <button class="btn btn-ghost btn-block" id="previewSelection" type="button">▸ Preview selection (loops in↔out)</button>
-            <button class="btn btn-ghost btn-block" id="trimReset" type="button">Reset trim</button>
-            <p class="hint-text">Shortcuts: <kbd>Space</kbd> play/pause · <kbd>I</kbd> set in · <kbd>O</kbd> set out · drag the timeline handles for fine control.</p>
-          </div>
-
-          <!-- FRAMES -->
-          <div class="tab-panel" data-panel="frames">
-            <div class="control-group">
-              <p class="control-label">Extraction mode</p>
-              <div class="radio-row">
-                <label class="radio-pill"><input type="radio" name="frameMode" value="interval" checked><span>Every N seconds</span></label>
-                <label class="radio-pill"><input type="radio" name="frameMode" value="every"><span>Every frame</span></label>
-              </div>
-            </div>
-            <div class="control-group" id="frameIntervalWrap">
-              <label for="frameInterval">Interval (seconds)</label>
-              <input type="range" id="frameIntervalSlider" min="0.1" max="10" step="0.1" value="1">
-              <input type="number" id="frameInterval" min="0.1" max="60" step="0.1" value="1">
-            </div>
-            <p class="hint-text" id="frameCountEstimate">Estimated frames: —</p>
-            <button class="btn btn-primary btn-block" id="extractFramesBtn" type="button">Extract frames</button>
-            <div class="progress-bar" id="frameProgress" hidden><div class="progress-fill"></div></div>
-            <div class="frame-gallery" id="frameGallery"></div>
-            <div class="frame-gallery-actions" id="frameGalleryActions" hidden>
-              <label class="checkbox-row"><input type="checkbox" id="selectAllFrames"><span>Select all</span></label>
-              <button class="btn btn-ghost btn-sm" id="downloadSelectedFrames" type="button">Download selected</button>
-              <button class="btn btn-primary btn-sm" id="downloadAllFramesZip" type="button">Download all (.zip)</button>
-            </div>
-          </div>
-
-          <!-- AUDIO -->
-          <div class="tab-panel" data-panel="audio">
-            <div class="control-group">
-              <label class="checkbox-row">
-                <input type="checkbox" id="previewMuteToggle">
-                <span>Mute preview playback</span>
-              </label>
-              <label class="field">
-                <span>Preview volume</span>
-                <input type="range" id="volumeSlider" min="0" max="1" step="0.01" value="1">
-              </label>
-            </div>
-            <div class="control-group">
-              <p class="control-label">On export</p>
-              <label class="checkbox-row">
-                <input type="checkbox" id="removeAudioExport">
-                <span>Remove audio track entirely from the exported file</span>
-              </label>
-            </div>
-            <p class="hint-text" id="noAudioNotice" hidden>No audio track was detected in this file.</p>
-          </div>
-
-          <!-- METADATA -->
-          <div class="tab-panel" data-panel="metadata">
-            <button class="btn btn-primary btn-block" id="scanMetadataBtn" type="button">Scan metadata</button>
-            <div class="metadata-table" id="metadataTable"></div>
-            <div class="control-group" id="stripModeWrap" hidden>
-              <p class="control-label">Clean mode</p>
-              <div class="radio-row">
-                <label class="radio-pill"><input type="radio" name="stripMode" value="fast" checked><span>Fast clean (remux)</span></label>
-                <label class="radio-pill"><input type="radio" name="stripMode" value="deep"><span>Deep clean (re-encode)</span></label>
-              </div>
-              <p class="hint-text">Fast clean strips all container metadata without re-compressing video. Deep clean fully re-encodes video and audio, rebuilding the file from decoded data only — the strongest guarantee against anything hidden in the original bytes.</p>
-            </div>
-          </div>
-
-          <!-- EXPORT -->
-          <div class="tab-panel" data-panel="export">
-            <div class="export-summary" id="exportSummary"></div>
-            <div class="control-group" id="imageFormatWrap" hidden>
-              <p class="control-label">Output format</p>
-              <div class="radio-row">
-                <label class="radio-pill"><input type="radio" name="imageFormat" value="png" checked><span>PNG</span></label>
-                <label class="radio-pill"><input type="radio" name="imageFormat" value="jpeg"><span>JPEG</span></label>
-                <label class="radio-pill"><input type="radio" name="imageFormat" value="webp"><span>WEBP</span></label>
-              </div>
-              <label class="field" id="qualityWrap" hidden>
-                <span>Quality</span>
-                <input type="range" id="qualitySlider" min="0.4" max="1" step="0.01" value="0.92">
-              </label>
-            </div>
-            <button class="btn btn-primary btn-block btn-lg" id="applyExportBtn" type="button">Apply &amp; export</button>
-            <div class="progress-bar" id="exportProgress" hidden><div class="progress-fill"></div></div>
-            <p class="readout-line" id="exportStatusLine"></p>
-            <div class="export-result" id="exportResult" hidden></div>
-          </div>
-
-        </div>
-      </div>
-    </div>
-
-    <div class="log-console" id="logConsole" hidden>
-      <div class="log-console-head">
-        <span>Processing log</span>
-        <button id="logClear" type="button">Clear</button>
-      </div>
-      <pre id="logOutput"></pre>
-    </div>
-  </section>
-
-</main>
-
-<footer class="site-footer">
-  <a href="#top" class="brand">
-    <img src="assets/logo.svg" alt="" class="brand-mark" width="22" height="22">
-    <span class="brand-word">FRAME<em>FORGE</em></span>
-  </a>
-  <p>Nothing you edit here ever leaves your browser.</p>
-  <p class="credits">Built on FFmpeg (WebAssembly, LGPL) · GSAP · exifr · JSZip</p>
+  </div>
 </footer>
 
-<!-- ============ VENDOR (classic scripts, set globals before module boots) ============ -->
-<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/ScrollTrigger.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/SplitText.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<div class="toasts" id="toasts"></div>
+<div class="hud" id="hud"><span class="dot"></span><span id="hudTxt">NO MEDIA — STANDBY</span></div>
 
-<!-- ============ APP (ES module entry point) ============ -->
-<script type="module" src="js/main.js"></script>
+<script>
+/* ================================================================
+   FRAMEFORGE — local-first media studio. All processing client-side.
+================================================================ */
+'use strict';
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const fmtTC=t=>{if(!isFinite(t))t=0;const m=Math.floor(t/60),s=Math.floor(t%60),c=Math.floor((t%1)*100);return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0')+'.'+String(c).padStart(2,'0');};
+const fmtTCL=t=>{if(!isFinite(t))t=0;const m=Math.floor(t/60),s=(t%60);return String(m).padStart(2,'0')+':'+s.toFixed(2).padStart(5,'0');};
+const fmtB=n=>{if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' KB';if(n<1073741824)return (n/1048576).toFixed(2)+' MB';return (n/1073741824).toFixed(2)+' GB';};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(msg,type='info',ms=3600){const t=document.createElement('div');t.className='toast '+type;t.textContent=msg;$('#toasts').appendChild(t);setTimeout(()=>{t.classList.add('out');setTimeout(()=>t.remove(),320)},ms);}
+
+/* ---------- global state ---------- */
+const S={
+  kind:null, file:null, url:null, mw:0, mh:0, dur:0,
+  crop:{x:0,y:0,w:1,h:1}, lockRatio:null,
+  trim:{s:0,e:0}, vol:1, muted:false, speed:1,
+  fpsEst:0, fpsProbed:false,
+  frames:[], fCancel:false, fBusy:false,
+  rendering:false, renderAbort:false,
+  filters:{b:100,c:100,s:100,g:0},
+  lastExport:null
+};
+const vid=$('#vid'), imgEl=$('#imgEl'), stage=$('#stage'), stageFit=$('#stageFit'), cropBox=$('#cropBox');
+
+/* ================= AMBIENT / SCROLL FX ================= */
+window.addEventListener('scroll',()=>{
+  const h=document.documentElement, p=h.scrollTop/(h.scrollHeight-h.clientHeight||1);
+  $('#prog').style.width=(p*100)+'%';
+  $('#top').classList.toggle('scrolled',h.scrollTop>30);
+},{passive:true});
+
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target);}}),{threshold:.14});
+$$('.reveal').forEach(el=>io.observe(el));
+
+/* count-up stats */
+const ioStat=new IntersectionObserver(es=>es.forEach(e=>{
+  if(!e.isIntersecting)return; ioStat.unobserve(e.target);
+  const el=e.target,to=+el.dataset.to,suf=el.dataset.suf||'',t0=performance.now();
+  (function step(t){const p=clamp((t-t0)/1400,0,1),v=Math.round(to*(1-Math.pow(1-p,3)));el.textContent=v.toLocaleString()+suf;if(p<1)requestAnimationFrame(step);})(t0);
+}),{threshold:.5});
+$$('.stat b').forEach(el=>ioStat.observe(el));
+
+/* scramble decode */
+(function(){const el=$('#scLine'),txt=el.textContent,chars='!<>-_/[]{}=+*^?#01';let f=0;
+  el.textContent='';const iv=setInterval(()=>{f++;
+    el.textContent=txt.split('').map((c,i)=> i<f/2.2 ? c : (c===' '?' ':chars[Math.random()*chars.length|0])).join('');
+    if(f/2.2>txt.length){clearInterval(iv);el.textContent=txt;}},34);})();
+
+/* hero timecode + wave */
+(function(){const t0=performance.now(),el=$('#heroTC');
+  setInterval(()=>{const e=(performance.now()-t0)/1000,hh=String(Math.floor(e/3600)).padStart(2,'0'),mm=String(Math.floor(e/60)%60).padStart(2,'0'),ss=String(Math.floor(e)%60).padStart(2,'0'),ff=String(Math.floor((e%1)*24)).padStart(2,'0');el.textContent=`${hh}:${mm}:${ss}:${ff}`;},41);
+  const w=$('#heroWave');for(let i=0;i<28;i++){const s=document.createElement('span');s.style.animationDelay=(i*.07)+'s';s.style.animationDuration=(.6+Math.random()*.9)+'s';w.appendChild(s);}
+  const c=$('#clock');setInterval(()=>{const d=new Date();c.textContent=[d.getHours(),d.getMinutes(),d.getSeconds()].map(x=>String(x).padStart(2,'0')).join(':')+':'+String(Math.floor(d.getMilliseconds()/41.6)).padStart(2,'0');},41);
+})();
+
+/* ticker duplicate */
+$('#tickRow').innerHTML+=$('#tickRow').innerHTML;
+
+/* cap card spotlight */
+$$('.cap').forEach(c=>c.addEventListener('pointermove',e=>{const r=c.getBoundingClientRect();c.style.setProperty('--mx',(e.clientX-r.left)+'px');c.style.setProperty('--my',(e.clientY-r.top)+'px');}));
+
+$('#yr').textContent=new Date().getFullYear();
+
+/* ================= TABS ================= */
+$$('.tab').forEach(b=>b.addEventListener('click',()=>{
+  if(b.classList.contains('disabled'))return;
+  $$('.tab').forEach(x=>x.classList.remove('active'));b.classList.add('active');
+  $$('.pane').forEach(p=>p.classList.remove('active'));$('#pane-'+b.dataset.tab).classList.add('active');
+}));
+function setTab(name){$$('.tab').forEach(b=>{if(b.dataset.tab===name)b.click();});}
+
+/* ================= HUD ================= */
+function hud(txt,cls){const h=$('#hud');h.className='hud '+(cls||'');$('#hudTxt').textContent=txt;}
+
+/* ================= UPLOAD ================= */
+const drop=$('#drop'),fileIn=$('#fileIn');
+$('#browseBtn').addEventListener('click',e=>{e.stopPropagation();fileIn.click();});
+drop.addEventListener('click',()=>fileIn.click());
+fileIn.addEventListener('change',()=>{if(fileIn.files[0])handleFile(fileIn.files[0]);});
+['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over');}));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over');}));
+drop.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f)handleFile(f);});
+window.addEventListener('paste',e=>{const it=[...(e.clipboardData?.items||[])].find(i=>i.type.startsWith('image/'));if(it){handleFile(it.getAsFile());toast('Image pasted from clipboard','ok');}});
+
+async function sniffKind(file){
+  if(file.type.startsWith('video/'))return 'video';
+  if(file.type.startsWith('image/'))return 'image';
+  try{const b=new Uint8Array(await file.slice(0,16).arrayBuffer());
+    const s=(o,l)=>String.fromCharCode(...b.subarray(o,o+l));
+    if(s(4,4)==='ftyp'||(b[0]===0x1a&&b[1]===0x45&&b[2]===0xdf&&b[3]===0xa3)||(s(0,4)==='RIFF'&&s(8,3)==='AVI'))return 'video';
+    if((b[0]===0xff&&b[1]===0xd8)||s(0,4)==='\x89PNG'||s(0,3)==='GIF'||s(0,2)==='BM')return 'image';
+  }catch(e){}
+  return file.type.split('/')[0]||null;
+}
+
+async function handleFile(file){
+  if(S.rendering){toast('Finish or abort the render before loading new media','err');return;}
+  const kind=await sniffKind(file);
+  if(!kind){toast('Unrecognized file — not video or image','err');return;}
+  S.fCancel=true;
+  if(S.url)URL.revokeObjectURL(S.url);
+  S.file=file;S.url=URL.createObjectURL(file);S.kind=kind;
+  S.frames=[];$('#fGrid').innerHTML='';$('#fTools').style.display='none';
+  $('#exResult').classList.remove('on');
+  document.body.classList.toggle('mode-img',kind==='image');
+  if(kind==='video'){
+    imgEl.style.display='none';vid.style.display='block';
+    vid.src=S.url;vid.load();
+    vid.onloadedmetadata=()=>{
+      S.mw=vid.videoWidth;S.mh=vid.videoHeight;S.dur=vid.duration;
+      S.crop={x:0,y:0,w:1,h:1};S.lockRatio=null;
+      S.trim={s:0,e:S.dur};
+      $('#tDur').textContent=fmtTC(S.dur);
+      activateDeck();layoutStage();syncCrop();syncTrimUI();
+      $('#outW').value=Math.min(1920,S.mw);syncOutFromCrop(true);
+      buildFilmstrip();deepScan(file);probeFps();
+      hud(`VIDEO ${S.mw}×${S.mh} · ${fmtTC(S.dur)}`,'on');
+      toast(`Loaded ${file.name}`,'ok');
+    };
+    vid.onerror=()=>toast('Browser could not decode this video','err');
+  }else{
+    vid.pause();vid.style.display='block';imgEl.style.display='block';vid.style.display='none';
+    imgEl.onload=()=>{
+      S.mw=imgEl.naturalWidth;S.mh=imgEl.naturalHeight;S.dur=0;
+      S.crop={x:0,y:0,w:1,h:1};S.lockRatio=null;
+      activateDeck();layoutStage();syncCrop();
+      $('#outW').value=Math.min(2048,S.mw);syncOutFromCrop(true);
+      deepScan(file);
+      hud(`IMAGE ${S.mw}×${S.mh}`,'on');
+      toast(`Loaded ${file.name}`,'ok');
+    };
+    imgEl.src=S.url;
+  }
+  $('#drop').style.display='none';stage.classList.add('on');
+}
+
+function activateDeck(){
+  $('#insLock').classList.add('off');
+  $('#transport').classList.add('on');
+  $('#tlWrap').classList.toggle('on',S.kind==='video');
+  $$('.tab').forEach(t=>{
+    const vidOnly=t.classList.contains('vid-only');
+    t.classList.toggle('disabled',S.kind==='image'&&vidOnly);
+  });
+  if(S.kind==='image')setTab('crop');
+}
+
+/* stage sizing */
+function layoutStage(){
+  if(!S.mw)return;
+  const sr=stage.getBoundingClientRect(),ar=S.mw/S.mh;
+  let w=sr.width-24,h=w/ar;
+  if(h>sr.height-24){h=sr.height-24;w=h*ar;}
+  stageFit.style.width=w+'px';stageFit.style.height=h+'px';
+}
+new ResizeObserver(layoutStage).observe(stage);
+window.addEventListener('resize',layoutStage);
+
+/* ================= CROP ENGINE ================= */
+function syncCrop(){
+  const c=S.crop;
+  cropBox.style.left=(c.x*100)+'%';cropBox.style.top=(c.y*100)+'%';
+  cropBox.style.width=(c.w*100)+'%';cropBox.style.height=(c.h*100)+'%';
+  const T=$('#shT'),B=$('#shB'),L=$('#shL'),R=$('#shR');
+  T.style.cssText=`left:0;top:0;width:100%;height:${c.y*100}%`;
+  B.style.cssText=`left:0;top:${(c.y+c.h)*100}%;width:100%;height:${(1-c.y-c.h)*100}%`;
+  L.style.cssText=`left:0;top:${c.y*100}%;width:${c.x*100}%;height:${c.h*100}%`;
+  R.style.cssText=`left:${(c.x+c.w)*100}%;top:${c.y*100}%;width:${(1-c.x-c.w)*100}%;height:${c.h*100}%`;
+  $('#cx').value=(c.x*100).toFixed(1);$('#cy').value=(c.y*100).toFixed(1);
+  $('#cw').value=(c.w*100).toFixed(1);$('#ch').value=(c.h*100).toFixed(1);
+  $('#oCx').textContent=(c.x*100).toFixed(1)+'%';$('#oCy').textContent=(c.y*100).toFixed(1)+'%';
+  $('#oCw').textContent=(c.w*100).toFixed(1)+'%';$('#oCh').textContent=(c.h*100).toFixed(1)+'%';
+  $('#cropPx').textContent=`${Math.round(c.w*S.mw)} × ${Math.round(c.h*S.mh)} px`;
+  syncOutFromCrop();
+}
+function syncOutFromCrop(force){
+  if(!$('#lockOut').checked&&!force)return;
+  const w=+$('#outW').value||1280;
+  const ar=(S.crop.w*S.mw)/(S.crop.h*S.mh||1);
+  $('#outH').value=Math.max(16,Math.round(w/ar/2)*2);
+}
+$('#lockOut').addEventListener('change',()=>syncOutFromCrop(true));
+$('#outW').addEventListener('input',()=>syncOutFromCrop(true));
+
+let cDrag=null;
+cropBox.addEventListener('pointerdown',e=>{
+  const dir=e.target.classList.contains('hnd')?e.target.dataset.d:'move';
+  cDrag={dir,px:e.clientX,py:e.clientY,c:{...S.crop},fit:stageFit.getBoundingClientRect()};
+  cropBox.setPointerCapture(e.pointerId);
+  $('#cropBadge').style.display='block';
+  e.preventDefault();
+});
+cropBox.addEventListener('pointermove',e=>{
+  if(!cDrag)return;
+  const dx=(e.clientX-cDrag.px)/cDrag.fit.width, dy=(e.clientY-cDrag.py)/cDrag.fit.height;
+  dragCrop(cDrag.dir,dx,dy,cDrag.c);
+  const b=$('#cropBadge');
+  b.textContent=`${Math.round(S.crop.w*S.mw)} × ${Math.round(S.crop.h*S.mh)} px`;
+  b.style.left=(S.crop.x*100)+'%';b.style.top=(S.crop.y*100)+'%';
+});
+['pointerup','pointercancel'].forEach(ev=>cropBox.addEventListener(ev,()=>{if(cDrag){cDrag=null;$('#cropBadge').style.display='none';}}));
+
+function dragCrop(dir,dx,dy,c0){
+  const vw=S.mw,vh=S.mh,mn=.04;
+  if(dir==='move'){S.crop={x:clamp(c0.x+dx,0,1-c0.w),y:clamp(c0.y+dy,0,1-c0.h),w:c0.w,h:c0.h};syncCrop();return;}
+  if(!S.lockRatio){
+    let l=c0.x,t=c0.y,r=c0.x+c0.w,b=c0.y+c0.h;
+    if(dir.includes('w'))l=clamp(l+dx,0,r-mn);
+    if(dir.includes('e'))r=clamp(r+dx,l+mn,1);
+    if(dir.includes('n'))t=clamp(t+dy,0,b-mn);
+    if(dir.includes('s'))b=clamp(b+dy,t+mn,1);
+    S.crop={x:l,y:t,w:r-l,h:b-t};syncCrop();return;
+  }
+  const R=S.lockRatio;
+  if(dir==='e'||dir==='w'){
+    const ax=dir==='e'?c0.x*vw:(c0.x+c0.w)*vw, g0x=dir==='e'?(c0.x+c0.w)*vw:c0.x*vw;
+    let wpx=clamp(Math.abs(g0x+dx*vw-ax),mn*vw,vw);
+    let hpx=wpx/R; if(hpx>vh){hpx=vh;wpx=hpx*R;}
+    const cx0=(c0.x+c0.w/2)*vw;
+    S.crop={x:clamp(cx0-wpx/2,0,vw-wpx)/vw,y:clamp((c0.y+c0.h/2)*vh-hpx/2,0,vh-hpx)/vh,w:wpx/vw,h:hpx/vh};syncCrop();return;
+  }
+  if(dir==='n'||dir==='s'){
+    const ay=dir==='s'?c0.y*vh:(c0.y+c0.h)*vh, g0y=dir==='s'?(c0.y+c0.h)*vh:c0.y*vh;
+    let hpx=clamp(Math.abs(g0y+dy*vh-ay),mn*vh,vh);
+    let wpx=hpx*R; if(wpx>vw){wpx=vw;hpx=wpx/R;}
+    S.crop={x:clamp((c0.x+c0.w/2)*vw-wpx/2,0,vw-wpx)/vw,y:(dir==='s'?ay:ay-hpx)/vh,w:wpx/vw,h:hpx/vh};syncCrop();return;
+  }
+  /* corners */
+  const ax=dir.includes('w')?(c0.x+c0.w)*vw:c0.x*vw;
+  const ay=dir.includes('n')?(c0.y+c0.h)*vh:c0.y*vh;
+  const g0x=dir.includes('e')?(c0.x+c0.w)*vw:c0.x*vw;
+  const availW=dir.includes('e')?vw-ax:ax, availH=dir.includes('s')?vh-ay:ay;
+  let wpx=clamp(Math.abs(g0x+dx*vw-ax),mn*vw,Math.min(availW,R*availH));
+  const hpx=wpx/R;
+  S.crop={x:dir.includes('e')?ax/vw:(ax-wpx)/vw,y:dir.includes('s')?ay/vh:(ay-hpx)/vh,w:wpx/vw,h:hpx/vh};
+  syncCrop();
+}
+/* sliders */
+[['cx','x'],['cy','y'],['cw','w'],['ch','h']].forEach(([id,k])=>{
+  $('#'+id).addEventListener('input',()=>{
+    const c={...S.crop},v=+$('#'+id).value/100;
+    if(k==='x')c.x=clamp(v,0,1-c.w);
+    if(k==='y')c.y=clamp(v,0,1-c.h);
+    if(k==='w')c.w=clamp(v,.04,1-c.x);
+    if(k==='h')c.h=clamp(v,.04,1-c.y);
+    S.crop=c;syncCrop();
+  });
+});
+/* aspect chips */
+$('#aspectChips').addEventListener('click',e=>{
+  const b=e.target.closest('.chip');if(!b)return;
+  $$('#aspectChips .chip').forEach(c=>c.classList.remove('on'));b.classList.add('on');
+  const r=b.dataset.r;S.lockRatio=r?parseFloat(r):null;
+  if(S.lockRatio){
+    const vw=S.mw,vh=S.mh;let wpx=Math.min(vw,S.lockRatio*vh),hpx=wpx/S.lockRatio;
+    S.crop={x:(vw-wpx)/2/vw,y:(vh-hpx)/2/vh,w:wpx/vw,h:hpx/vh};syncCrop();
+  }
+});
+$('#cropReset').addEventListener('click',()=>{S.crop={x:0,y:0,w:1,h:1};S.lockRatio=null;$$('#aspectChips .chip').forEach((c,i)=>c.classList.toggle('on',i===0));syncCrop();toast('Crop reset','info');});
+$('#cropCenter').addEventListener('click',()=>{const c=S.crop;S.crop={...c,x:(1-c.w)/2,y:(1-c.h)/2};syncCrop();});
+/* size chips */
+$('#sizeChips').addEventListener('click',e=>{
+  const b=e.target.closest('.chip');if(!b)return;
+  $$('#sizeChips .chip').forEach(c=>c.classList.remove('on'));b.classList.add('on');
+  $('#outW').value=b.dataset.w;
+  if(b.dataset.sq)$('#outH').value=b.dataset.w;else syncOutFromCrop(true);
+});
+
+/* ================= IMAGE OPS (baked) ================= */
+async function bakeImg(fn){
+  const bmp=await createImageBitmap(imgEl);
+  const rot=fn==='rotL'||fn==='rotR';
+  const cv=document.createElement('canvas');
+  cv.width=rot?bmp.height:bmp.width;cv.height=rot?bmp.width:bmp.height;
+  const cx=cv.getContext('2d');
+  cx.save();cx.translate(cv.width/2,cv.height/2);
+  if(fn==='rotL')cx.rotate(-Math.PI/2);if(fn==='rotR')cx.rotate(Math.PI/2);
+  if(fn==='flipH')cx.scale(-1,1);if(fn==='flipV')cx.scale(1,-1);
+  cx.drawImage(bmp,-bmp.width/2,-bmp.height/2);cx.restore();
+  const blob=await new Promise(r=>cv.toBlob(r,'image/png'));
+  if(S.url)URL.revokeObjectURL(S.url);
+  S.url=URL.createObjectURL(blob);imgEl.src=S.url;
+  imgEl.onload=()=>{S.mw=imgEl.naturalWidth;S.mh=imgEl.naturalHeight;S.crop={x:0,y:0,w:1,h:1};layoutStage();syncCrop();};
+  toast('Transform baked into pixels','ok');
+}
+$('#rotL').addEventListener('click',()=>bakeImg('rotL'));
+$('#rotR').addEventListener('click',()=>bakeImg('rotR'));
+$('#flipH').addEventListener('click',()=>bakeImg('flipH'));
+$('#flipV').addEventListener('click',()=>bakeImg('flipV'));
+
+/* ================= LOOK / FILTERS ================= */
+function filterStr(){const f=S.filters;return `brightness(${f.b}%) contrast(${f.c}%) saturate(${f.s}%) grayscale(${f.g}%)`;}
+function applyLook(){const fs=filterStr();vid.style.filter=fs;imgEl.style.filter=fs;
+  $('#oFb').textContent=S.filters.b+'%';$('#oFc').textContent=S.filters.c+'%';$('#oFs').textContent=S.filters.s+'%';$('#oFg').textContent=S.filters.g+'%';}
+[['fl-b','b'],['fl-c','c'],['fl-s','s'],['fl-g','g']].forEach(([id,k])=>$('#'+id).addEventListener('input',()=>{S.filters[k]=+$('#'+id).value;applyLook();}));
+const LOOKS={none:{b:100,c:100,s:100,g:0},punch:{b:104,c:124,s:132,g:0},noir:{b:106,c:128,s:100,g:100},fade:{b:112,c:86,s:82,g:12},warm:{b:106,c:104,s:118,g:0}};
+$('#lookChips').addEventListener('click',e=>{
+  const b=e.target.closest('.chip');if(!b)return;
+  $$('#lookChips .chip').forEach(c=>c.classList.remove('on'));b.classList.add('on');
+  S.filters={...LOOKS[b.dataset.p]};
+  $('#fl-b').value=S.filters.b;$('#fl-c').value=S.filters.c;$('#fl-s').value=S.filters.s;$('#fl-g').value=S.filters.g;
+  applyLook();
+});
+
+/* ================= AUDIO GRAPH + VU ================= */
+let audioCtx=null,srcNode=null,previewGain=null,recordGain=null,recDest=null,analyser=null;
+function ensureAudio(){
+  if(audioCtx)return;
+  try{
+    audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    srcNode=audioCtx.createMediaElementSource(vid);
+    previewGain=audioCtx.createGain();recordGain=audioCtx.createGain();
+    recDest=audioCtx.createMediaStreamDestination();
+    analyser=audioCtx.createAnalyser();analyser.fftSize=64;
+    srcNode.connect(analyser);
+    srcNode.connect(previewGain);previewGain.connect(audioCtx.destination);
+    srcNode.connect(recordGain);recordGain.connect(recDest);
+    previewGain.gain.value=S.muted?0:S.vol;
+  }catch(e){}
+}
+$('#vol').addEventListener('input',e=>{S.vol=+e.target.value;if(previewGain&&!S.muted)previewGain.gain.value=S.vol;else if(!previewGain)vid.volume=S.vol;});
+function setMuted(m){S.muted=m;$('#btnMute').textContent=m?'🔇':'🔊';
+  if(previewGain)previewGain.gain.value=m?0:S.vol;else vid.muted=m;}
+$('#btnMute').addEventListener('click',()=>setMuted(!S.muted));
+const vu=$('#vu'),vux=vu.getContext('2d');
+function drawVU(){
+  vux.clearRect(0,0,96,30);
+  if(analyser&&!vid.paused){
+    const d=new Uint8Array(analyser.frequencyBinCount);analyser.getByteFrequencyData(d);
+    for(let i=0;i<16;i++){const h=(d[i+2]/255)*26;vux.fillStyle=i>12?'#ff5d5d':'#4fd8ef';vux.fillRect(i*6,28-h,4,h);}
+  }else{vux.fillStyle='#2a3854';vux.fillRect(0,27,96,2);}
+}
+
+/* ================= TRANSPORT ================= */
+$('#btnPlay').addEventListener('click',togglePlay);
+function togglePlay(){
+  if(S.kind!=='video')return;
+  ensureAudio();audioCtx&&audioCtx.resume();
+  if(vid.paused){
+    if(vid.currentTime<S.trim.s-.05||vid.currentTime>=S.trim.e-.05)vid.currentTime=S.trim.s;
+    vid.playbackRate=S.speed;vid.play();
+  }else vid.pause();
+}
+vid.addEventListener('play',()=>{$('#btnPlay').textContent='⏸';hud(`PLAYING ${S.speed}×`,'on');});
+vid.addEventListener('pause',()=>{$('#btnPlay').textContent='▶';if(S.kind==='video')hud(`PAUSED @ ${fmtTC(vid.currentTime)}`,'on');});
+$('#spd').addEventListener('change',e=>{S.speed=+e.target.value;vid.playbackRate=S.speed;});
+$('#btnSnap').addEventListener('click',snapshot);
+$('#btnFs').addEventListener('click',()=>stage.requestFullscreen?.());
+function stepFrame(dir){if(S.kind!=='video')return;vid.pause();vid.currentTime=clamp(vid.currentTime+dir/(S.fpsEst||30),0,S.dur);}
+$('#btnStepB').addEventListener('click',()=>stepFrame(-1));
+$('#btnStepF').addEventListener('click',()=>stepFrame(1));
+function snapshot(){
+  if(!S.mw)return;
+  const c=S.crop,cv=document.createElement('canvas');
+  cv.width=Math.round(c.w*S.mw);cv.height=Math.round(c.h*S.mh);
+  const cx=cv.getContext('2d');cx.filter=filterStr();
+  if(S.kind==='video')cx.drawImage(vid,c.x*S.mw,c.y*S.mh,c.w*S.mw,c.h*S.mh,0,0,cv.width,cv.height);
+  else cx.drawImage(imgEl,c.x*S.mw,c.y*S.mh,c.w*S.mw,c.h*S.mh,0,0,cv.width,cv.height);
+  cv.toBlob(b=>dl(b,`snapshot_${fmtTC(vid.currentTime||0).replace(/:/g,'-')}.png`),'image/png');
+  toast('Snapshot captured (crop + look applied)','ok');
+}
+function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);}
+
+/* fps probe via requestVideoFrameCallback */
+function probeFps(){
+  if(S.fpsProbed||!('requestVideoFrameCallback'in HTMLVideoElement.prototype))return;
+  vid.addEventListener('play',function once(){
+    vid.removeEventListener('play',once);S.fpsProbed=true;
+    let last=null,n=0,sum=0;
+    const cb=(now,meta)=>{if(last!==null){sum+=meta.mediaTime-last;n++;}last=meta.mediaTime;
+      if(n<24&&!vid.paused)vid.requestVideoFrameCallback(cb);
+      else if(n>=5){S.fpsEst=n/sum;updateTrimInfo();toast(`Source frame-rate probed: ${S.fpsEst.toFixed(2)} fps`,'info');}};
+    vid.requestVideoFrameCallback(cb);
+  });
+}
+
+/* ================= TIMELINE ================= */
+const tl=$('#tl'),ph=$('#ph'),hIn=$('#hIn'),hOut=$('#hOut'),bubble=$('#tlBubble');
+function syncTrimUI(){
+  const d=S.dur||1;
+  hIn.style.left=(S.trim.s/d*100)+'%';hOut.style.left=(S.trim.e/d*100)+'%';
+  $('#shadeL').style.width=(S.trim.s/d*100)+'%';
+  $('#shadeR').style.width=((1-S.trim.e/d)*100)+'%';
+  $('#roIn').textContent=fmtTC(S.trim.s);$('#roOut').textContent=fmtTC(S.trim.e);
+  $('#roLen').textContent=(S.trim.e-S.trim.s).toFixed(2)+'s';
+  $('#inNum').value=S.trim.s.toFixed(2);$('#outNum').value=S.trim.e.toFixed(2);
+  updateTrimInfo();
+}
+function updateTrimInfo(){
+  $('#trimDur').textContent=(S.trim.e-S.trim.s).toFixed(2)+' s';
+  $('#trimFrames').textContent=S.fpsEst?Math.round((S.trim.e-S.trim.s)*S.fpsEst)+' frames':'— (play once to probe fps)';
+}
+$('#inNum').addEventListener('change',e=>{S.trim.s=clamp(+e.target.value,0,S.trim.e-.05);syncTrimUI();});
+$('#outNum').addEventListener('change',e=>{S.trim.e=clamp(+e.target.value,S.trim.s+.05,S.dur);syncTrimUI();});
+$('#setInBtn').addEventListener('click',setIn);$('#setOutBtn').addEventListener('click',setOut);
+function setIn(){if(S.kind!=='video')return;S.trim.s=clamp(vid.currentTime,0,S.trim.e-.05);syncTrimUI();toast('IN set @ '+fmtTC(S.trim.s),'info');}
+function setOut(){if(S.kind!=='video')return;S.trim.e=clamp(vid.currentTime,S.trim.s+.05,S.dur);syncTrimUI();toast('OUT set @ '+fmtTC(S.trim.e),'info');}
+$('#trimReset').addEventListener('click',()=>{S.trim={s:0,e:S.dur};syncTrimUI();});
+$('#jumpIn').addEventListener('click',()=>{vid.currentTime=S.trim.s;});
+$('#jumpOut').addEventListener('click',()=>{vid.currentTime=S.trim.e;});
+$('#loopTgl').addEventListener('change',()=>{});
+
+const tlFrac=e=>{const r=tl.getBoundingClientRect();return clamp((e.clientX-r.left)/r.width,0,1);};
+let tlDrag=null;
+function bindHandle(el,which){
+  el.addEventListener('pointerdown',e=>{tlDrag=which;el.setPointerCapture(e.pointerId);bubble.style.display='block';e.preventDefault();e.stopPropagation();});
+  el.addEventListener('pointermove',e=>{
+    if(tlDrag!==which)return;
+    const t=tlFrac(e)*S.dur;
+    if(which==='in')S.trim.s=clamp(t,0,S.trim.e-.05);else S.trim.e=clamp(t,S.trim.s+.05,S.dur);
+    syncTrimUI();
+    bubble.style.display='block';bubble.style.left=(tlFrac(e)*100)+'%';bubble.style.top='0';
+    bubble.textContent=fmtTCL(which==='in'?S.trim.s:S.trim.e);
+  });
+  ['pointerup','pointercancel'].forEach(ev=>el.addEventListener(ev,()=>{if(tlDrag===which){tlDrag=null;bubble.style.display='none';}}));
+}
+bindHandle(hIn,'in');bindHandle(hOut,'out');
+tl.addEventListener('pointerdown',e=>{if(S.kind!=='video'||tlDrag)return;tlDrag='scrub';tl.setPointerCapture(e.pointerId);seekAt(e);});
+tl.addEventListener('pointermove',e=>{if(tlDrag==='scrub')seekAt(e);});
+['pointerup','pointercancel'].forEach(ev=>tl.addEventListener(ev,()=>{tlDrag=null;bubble.style.display='none';}));
+function seekAt(e){const t=tlFrac(e)*S.dur;vid.currentTime=t;bubble.style.display='block';bubble.style.left=(tlFrac(e)*100)+'%';bubble.style.top='0';bubble.textContent=fmtTCL(t);}
+
+/* filmstrip thumbnails */
+async function buildFilmstrip(){
+  const strip=$('#tlStrip');strip.innerHTML='';
+  const N=12,was=vid.currentTime;vid.pause();
+  const cv=document.createElement('canvas');cv.width=160;cv.height=90;const cx=cv.getContext('2d');
+  for(let i=0;i<N;i++){
+    const img=new Image();img.alt='';strip.appendChild(img);
+    await seekOnce((i+.5)/N*S.dur);
+    cx.drawImage(vid,0,0,cv.width,cv.height);
+    img.src=cv.toDataURL('image/jpeg',.5);
+  }
+  vid.currentTime=was;
+}
+function seekOnce(t){return new Promise(res=>{
+  const h=()=>{vid.removeEventListener('seeked',h);clearTimeout(to);res();};
+  const to=setTimeout(()=>{vid.removeEventListener('seeked',h);res();},1200);
+  vid.addEventListener('seeked',h);vid.currentTime=clamp(t,0,S.dur);
+});}
+
+/* master sync loop */
+(function loop(){
+  requestAnimationFrame(loop);
+  if(S.kind==='video'&&S.dur){
+    const t=vid.currentTime;
+    $('#tCur').textContent=fmtTC(t);
+    ph.style.left=(t/S.dur*100)+'%';
+    if(!vid.paused&&$('#loopTgl').checked&&t>=S.trim.e-.02){vid.currentTime=S.trim.s;}
+    if(!vid.paused&&!$('#loopTgl').checked&&t>=S.trim.e){vid.pause();}
+  }
+  drawVU();
+})();
+
+/* ================= FRAME EXTRACTION ================= */
+const fGrid=$('#fGrid');
+$('#btnExtract').addEventListener('click',extractFrames);
+$('#fCancel').addEventListener('click',()=>{S.fCancel=true;});
+$('#fClear').addEventListener('click',()=>{S.frames.forEach(f=>URL.revokeObjectURL(f.url));S.frames=[];fGrid.innerHTML='';$('#fTools').style.display='none';$('#fStatus').textContent='Frames cleared.';});
+async function extractFrames(){
+  if(S.kind!=='video'||S.fBusy)return;
+  S.fBusy=true;S.fCancel=false;
+  $('#btnExtract').disabled=true;$('#fCancel').disabled=false;
+  $('#fProgWrap').style.display='block';$('#fProgWrap').classList.add('busy');
+  S.frames.forEach(f=>URL.revokeObjectURL(f.url));S.frames=[];fGrid.innerHTML='';
+  vid.pause();
+  const wasT=vid.currentTime;
+  let rate=$('#fRate').value;rate=rate==='est'?(S.fpsEst||30):+rate;
+  const range=$('#fRange').value==='trim'?S.trim:{s:0,e:S.dur};
+  const applyCrop=$('#fCrop').checked;
+  const total=Math.max(1,Math.floor((range.e-range.s)*rate));
+  const cv=document.createElement('canvas'),cx=cv.getContext('2d');
+  const c=S.crop;
+  if(applyCrop){cv.width=Math.round(c.w*S.mw);cv.height=Math.round(c.h*S.mh);}
+  else{cv.width=S.mw;cv.height=S.mh;}
+  let i=0;
+  for(;i<total;i++){
+    if(S.fCancel)break;
+    await seekOnce(range.s+i/rate);
+    if(applyCrop)cx.drawImage(vid,c.x*S.mw,c.y*S.mh,c.w*S.mw,c.h*S.mh,0,0,cv.width,cv.height);
+    else cx.drawImage(vid,0,0);
+    const t=range.s+i/rate;
+    const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',.92));
+    const url=URL.createObjectURL(blob);
+    S.frames.push({blob,url,t});
+    const fig=document.createElement('figure');fig.className='fcard';
+    fig.innerHTML=`<img src="${url}" alt="frame" loading="lazy"><figcaption><span>${fmtTC(t)}</span><button class="fdl" title="Download frame">⬇</button></figcaption>`;
+    fig.querySelector('.fdl').addEventListener('click',()=>dl(blob,`frame_${String(i+1).padStart(4,'0')}_${fmtTC(t).replace(/:/g,'-')}.jpg`));
+    fGrid.appendChild(fig);
+    $('#fProg').style.width=((i+1)/total*100)+'%';
+    if(i%5===0){$('#fStatus').textContent=`Extracted ${i+1}/${total} frames @ source resolution…`;await new Promise(r=>setTimeout(r));}
+  }
+  $('#fProgWrap').classList.remove('busy');
+  $('#btnExtract').disabled=false;$('#fCancel').disabled=true;S.fBusy=false;
+  vid.currentTime=wasT;
+  $('#fCount').textContent=S.frames.length+' frames';
+  $('#fTools').style.display='flex';
+  if(S.fCancel)toast(`Cancelled — kept ${S.frames.length} frames`,'err');
+  else toast(`Extracted ${S.frames.length} frames @ ${rate} fps`,'ok');
+  $('#fStatus').textContent=`${S.frames.length} frames ready · click ⬇ on any frame, or batch below.`;
+}
+$('#btnZip').addEventListener('click',async()=>{
+  if(!S.frames.length)return;
+  if(!window.JSZip){S.frames.slice(0,30).forEach((f,i)=>setTimeout(()=>dl(f.blob,`frame_${String(i+1).padStart(4,'0')}.jpg`),i*250));toast('JSZip offline — downloading first 30 individually','err');return;}
+  toast('Building ZIP…','info');
+  const zip=new JSZip();
+  S.frames.forEach((f,i)=>zip.file(`frames/frame_${String(i+1).padStart(4,'0')}_${fmtTC(f.t).replace(/:/g,'-')}.jpg`,f.blob));
+  const blob=await zip.generateAsync({type:'blob'},m=>{$('#fStatus').textContent=`Zipping… ${m.percent.toFixed(0)}%`;});
+  dl(blob,(S.file?.name.replace(/\.[^.]+$/,'')||'video')+'_frames.zip');
+  toast(`ZIP ready — ${S.frames.length} frames, ${fmtB(blob.size)}`,'ok');
+});
+$('#btnSheet').addEventListener('click',()=>{
+  if(!S.frames.length)return;
+  const src=S.frames.length>36?S.frames.filter((_,i)=>i%Math.ceil(S.frames.length/36)===0):S.frames;
+  const cols=6,rows=Math.ceil(src.length/cols),cw=320,chh=180;
+  const cv=document.createElement('canvas');cv.width=cols*cw;cv.height=rows*chh;const cx=cv.getContext('2d');
+  cx.fillStyle='#0a0d14';cx.fillRect(0,0,cv.width,cv.height);
+  src.forEach((f,i)=>{
+    const x=(i%cols)*cw,y=Math.floor(i/cols)*chh;
+    const img=new Image();img.onload=()=>{cx.drawImage(img,x,y,cw,chh);cx.fillStyle='rgba(0,0,0,.6)';cx.fillRect(x+4,y+chh-22,110,18);cx.fillStyle='#ffb444';cx.font='12px monospace';cx.fillText(fmtTC(f.t),x+9,y+chh-8);};
+    img.src=f.url;
+  });
+  setTimeout(()=>cv.toBlob(b=>dl(b,'contact_sheet.png'),'image/png'),600);
+  toast('Contact sheet rendering…','info');
+});
+
+/* ================= DEEP SCAN ================= */
+$('#btnRescan').addEventListener('click',()=>S.file&&deepScan(S.file));
+async function deepScan(file){
+  const body=$('#scanBody');body.innerHTML='<p class="note">Scanning bytes…</p>';
+  const head=new Uint8Array(await file.slice(0,Math.min(file.size,512*1024)).arrayBuffer());
+  const dv=new DataView(head.buffer);
+  const ascii=(o,l)=>{let s='';for(let i=0;i<l;i++)s+=String.fromCharCode(head[o+i]||0);return s;};
+  const hex4=o=>[...head.slice(o,o+4)].map(b=>b.toString(16).padStart(2,'0')).join(' ');
+  let container='Unknown',boxes=null,chunks=null,jpegSegs=null,threats=[],notes=[];
+
+  /* ---- magic identification ---- */
+  if(head.length>12&&ascii(4,4)==='ftyp'){
+    const brand=ascii(8,4);container=`MP4 / QuickTime container — brand "${brand}"`;
+    boxes=[];let off=0;
+    while(off+8<=head.length&&off<file.size){
+      let size=dv.getUint32(off);const type=ascii(off+4,4);
+      if(size===1){if(off+16>head.length){boxes.push({type,size:0,note:'64-bit size — extends deep into file'});break;}size=Number(dv.getBigUint64(off+8));}
+      else if(size===0)size=file.size-off;
+      boxes.push({type,size,trunc:off+size>head.length});
+      if(size<8){boxes[boxes.length-1].note='invalid size — structure broken ⚠';break;}
+      off+=size;if(off>head.length)break;
+    }
+  }else if(head[0]===0x1a&&head[1]===0x45&&head[2]===0xdf&&head[3]===0xa3){
+    const s=ascii(0,Math.min(head.length,4096));
+    container=/webm/i.test(s)?'WebM (EBML/Matroska) container':'Matroska (MKV) container';
+    notes.push('Segment-based binary container. Tags/Info elements carry metadata — all discarded on re-encode.');
+  }else if(ascii(0,4)==='RIFF'&&ascii(8,3)==='AVI'){container='AVI (RIFF) container';}
+  else if(head[0]===0xff&&head[1]===0xd8){
+    container='JPEG image';jpegSegs=[];let off=2;
+    while(off+4<head.length){
+      if(head[off]!==0xff)break;let m=off+1;while(head[m]===0xff)m++;const marker=head[m];
+      if(marker===0xda||marker===0xd9)break;
+      if(marker>=0xd0&&marker<=0xd7){off=m+1;continue;}
+      const len=dv.getUint16(m+1);
+      const names={0xc0:'SOF0 (image dims)',0xc2:'SOF2 (progressive)',0xc4:'DHT (Huffman)',0xdb:'DQT (quant tables)',0xdd:'DRI'};
+      let nm=names[marker]||('marker FF'+marker.toString(16).toUpperCase());
+      if(marker===0xe0)nm='APP0 · JFIF';
+      if(marker===0xe1)nm=ascii(m+3,4)==='Exif'?'APP1 · EXIF ⚠ metadata':(ascii(m+3,28).includes('xmp')?'APP1 · XMP ⚠ metadata':'APP1');
+      if(marker===0xe2)nm='APP2 (ICC/embedded)';
+      if(marker===0xed)nm='APP13 · IPTC ⚠ metadata';
+      if(marker===0xfe)nm='COM · text comment ⚠ metadata';
+      jpegSegs.push({nm,len});
+      if(marker===0xe1&&ascii(m+3,4)==='Exif'&&ascii(m+11,4)==='GPS ')notes.push('GPS coordinates detected in EXIF — location data present.');
+      off=m+1+len;
+    }
+    if(jpegSegs.some(s=>s.nm.includes('EXIF')))notes.push('EXIF block found (camera, serial, possibly GPS). Canvas re-encode destroys it.');
+  }
+  else if(ascii(0,4)==='\x89PNG'){
+    container='PNG image';chunks=[];let off=8;
+    while(off+12<=head.length){
+      const len=dv.getUint32(off),type=ascii(off+4,4);
+      chunks.push({type,len,meta:/tEXt|iTXt|zTXt|eXIf|tIME|cHRM|gAMA|pHYs/.test(type)});
+      if(type==='eXIf')notes.push('eXIf chunk found — EXIF metadata inside PNG.');
+      if(/tEXt|iTXt|zTXt/.test(type))notes.push('Text chunk "'+type+'" found — embedded strings (author/software/GPS).');
+      off+=12+len;if(type==='IEND')break;
+    }
+  }
+  else if(ascii(0,3)==='GIF')container='GIF image';
+  else if(ascii(0,2)==='BM')container='BMP image';
+  else if(ascii(0,4)==='RIFF'&&ascii(8,4)==='WEBP')container='WebP image';
+
+  /* ---- threat hunt ---- */
+  const scanTxt=ascii(0,head.length).toLowerCase();
+  const pats=[
+    ['<script',3,'embedded HTML script tag'],
+    ['<?php',3,'embedded PHP code'],
+    ['<svg',2,'embedded SVG (scriptable)'],
+    ['<iframe',3,'embedded iframe'],
+    ['javascript:',3,'javascript: URI'],
+    ['data:text/html',3,'HTML data-URI payload'],
+    ['%pdf',2,'PDF hidden inside media'],
+  ];
+  pats.forEach(([p,lvl,label])=>{const i=scanTxt.indexOf(p);if(i>-1)threats.push({label,off:i,lvl});});
+  for(let i=0;i<head.length-2;i++){
+    if(head[i]===0x4d&&head[i+1]===0x5a&&(head[i+2]===0x90||head[i+2]===0x00)){threats.push({label:'PE executable header (MZ)',off:i,lvl:3});break;}
+    if(head[i]===0x7f&&ascii(i,4)==='\x7fELF'){threats.push({label:'ELF executable header',off:i,lvl:3});break;}
+    if(head[i]===0x50&&head[i+1]===0x4b&&head[i+2]===0x03&&head[i+3]===0x04){threats.push({label:'ZIP archive embedded (polyglot)',off:i,lvl:2});break;}
+  }
+  const worst=threats.length?Math.max(...threats.map(t=>t.lvl)):0;
+
+  /* ---- render ---- */
+  let html='';
+  html+=`<div class="verdict ${worst===3?'bad':worst===2?'warn':'ok'}">${worst===3?'⛔ REVIEW — suspicious payload signatures detected':worst===2?'⚠ CAUTION — unusual embedded content detected':'✔ CLEAN — no malicious patterns found in scanned bytes'}</div>`;
+  html+=`<div class="scan-block"><h5>File identity</h5>
+    <div class="kv"><span>Name</span><b>${esc(file.name)}</b></div>
+    <div class="kv"><span>Declared type</span><b>${esc(file.type||'—')}</b></div>
+    <div class="kv"><span>Detected container</span><b>${esc(container)}</b></div>
+    <div class="kv"><span>Size</span><b>${fmtB(file.size)}</b></div>
+    <div class="kv"><span>Last modified</span><b>${new Date(file.lastModified).toLocaleString()}</b></div>
+    ${S.kind==='video'?`<div class="kv"><span>Resolution</span><b>${S.mw} × ${S.mh}</b></div><div class="kv"><span>Duration</span><b>${fmtTC(S.dur)}</b></div><div class="kv"><span>Frame rate</span><b>${S.fpsEst?S.fpsEst.toFixed(2)+' fps (probed)':'— press play once to probe'}</b></div>`
+    :`<div class="kv"><span>Dimensions</span><b>${S.mw} × ${S.mh}</b></div>`}
+    <div class="kv"><span>Magic bytes</span><b>${hex4(0)} ${hex4(4)}</b></div>
+  </div>`;
+
+  if(boxes){
+    html+=`<div class="scan-block"><h5>Container autopsy — MP4 top-level atoms</h5>`;
+    const known={ftyp:'file type & brand',moov:'⚠ metadata + indexes (stripped on export)',mdat:'raw encoded media',free:'padding',skip:'padding',udta:'⚠ user metadata',uuid:'⚠ custom extension'};
+    boxes.forEach(b=>{const meta=/moov|udta|uuid/.test(b.type);
+      html+=`<div class="boxrow ${meta?'meta':''}"><span><b>${esc(b.type)}</b> — ${known[b.type]||'atom'}${b.note?' · '+b.note:''}${b.trunc?' · …continues':''}</span><span>${fmtB(b.size)}</span></div>`;});
+    html+=`</div>`;
+  }
+  if(chunks){
+    html+=`<div class="scan-block"><h5>PNG chunk inventory</h5>`;
+    chunks.forEach(c=>{html+=`<div class="boxrow ${c.meta?'meta':''}"><span><b>${esc(c.type)}</b>${c.meta?' — ⚠ carries metadata':''}</span><span>${fmtB(c.len)}</span></div>`;});
+    html+=`</div>`;
+  }
+  if(jpegSegs){
+    html+=`<div class="scan-block"><h5>JPEG segment inventory</h5>`;
+    jpegSegs.forEach(s=>{const meta=s.nm.includes('⚠');html+=`<div class="boxrow ${meta?'meta':''}"><span><b>${esc(s.nm)}</b>${meta?' — stripped on export':''}</span><span>${fmtB(s.len)}</span></div>`;});
+    html+=`</div>`;
+  }
+  html+=`<div class="scan-block"><h5>Threat-pattern hunt (first ${fmtB(head.length)})</h5>`;
+  if(threats.length)threats.forEach(t=>{html+=`<div class="threat" style="color:${t.lvl===3?'var(--red)':'var(--amber)'}"><i>${t.lvl===3?'⛔':'⚠'}</i><span>${esc(t.label)} @ offset 0x${t.off.toString(16)}</span></div>`;});
+  else html+=`<div class="threat" style="color:var(--green)"><i>✔</i><span>No script / executable / archive / HTML payloads detected</span></div>`;
+  notes.forEach(n=>{html+=`<div class="threat" style="color:var(--cyan)"><i>ℹ</i><span>${esc(n)}</span></div>`;});
+  html+=`</div>`;
+  html+=`<div class="scan-block"><h5>Hex dump — first 96 bytes</h5><pre class="hex">`;
+  for(let r=0;r<6;r++){
+    const off=r*16;let hx='',as='';
+    for(let i=0;i<16;i++){const b=head[off+i];if(b===undefined)break;hx+=b.toString(16).padStart(2,'0')+' ';as+=b>=32&&b<127?String.fromCharCode(b):'·';}
+    html+=`<b>${off.toString(16).padStart(6,'0')}</b>  ${hx.padEnd(49)} ${esc(as)}\n`;
+  }
+  html+=`</pre></div>`;
+  html+=`<p class="note">Exporting through the Clean Render rebuilds this file from raw pixels & audio — every atom/chunk listed above marked <b>⚠</b> is structurally eliminated.</p>`;
+  body.innerHTML=html;
+  setTab('scan');
+}
+
+/* ================= VIDEO EXPORT (clean render) ================= */
+$('#exBitrate').addEventListener('input',e=>$('#oBr').textContent=e.target.value+' Mbps');
+$('#btnRender').addEventListener('click',renderVideo);
+$('#exCancel').addEventListener('click',()=>{S.renderAbort=true;});
+async function renderVideo(){
+  if(S.kind!=='video'||S.rendering)return;
+  S.rendering=true;S.renderAbort=false;
+  $('#btnRender').disabled=true;$('#exCancel').style.display='inline-flex';
+  $('#exProgWrap').style.display='block';$('#exProgWrap').classList.add('busy');
+  $('#exResult').classList.remove('on');
+  hud('RENDERING 0%','rec');
+  try{
+    ensureAudio();audioCtx&&await audioCtx.resume();
+    const c=S.crop;
+    const sx=Math.round(c.x*S.mw/2)*2, sy=Math.round(c.y*S.mh/2)*2;
+    const sw=Math.max(2,Math.round(c.w*S.mw/2)*2), sh=Math.max(2,Math.round(c.h*S.mh/2)*2);
+    const outW=Math.max(16,Math.round(+$('#outW').value/2)*2), outH=Math.max(16,Math.round(+$('#outH').value/2)*2);
+    const cv=document.createElement('canvas');cv.width=outW;cv.height=outH;
+    const cx=cv.getContext('2d');
+    const fps=+$('#exFps').value, bitrate=+$('#exBitrate').value;
+    const wantAudio=$('#exAudio').checked;
+
+    /* codec selection */
+    const pref=$('#exFormat').value;
+    const order=pref!=='auto'?[pref,'video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4']
+      :['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4'];
+    const mime=order.find(m=>MediaRecorder.isTypeSupported(m))||'video/webm';
+
+    const stream=cv.captureStream(fps);
+    if(wantAudio&&recDest)recDest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
+    if(recordGain)recordGain.gain.value=wantAudio?1:0;
+    const keepMuted=S.muted,keepVol=S.vol;
+    if(previewGain)previewGain.gain.value=$('#exMutePrev').checked?0:keepVol;
+    vid.muted=false;vid.volume=1;
+
+    const chunks=[];
+    const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:bitrate*1e6,audioBitsPerSecond:128000});
+    rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
+    const stopped=new Promise(r=>rec.onstop=r);
+
+    vid.pause();await seekOnce(S.trim.s);
+    cx.filter=filterStr();
+    rec.start(250);
+    await vid.play();
+    vid.playbackRate=S.speed;
+    const t0=performance.now();
+    await new Promise(res=>{
+      (function draw(){
+        cx.filter=filterStr();
+        cx.drawImage(vid,sx,sy,sw,sh,0,0,outW,outH);
+        const p=clamp((vid.currentTime-S.trim.s)/(S.trim.e-S.trim.s),0,1);
+        $('#exProg').style.width=(p*100)+'%';
+        $('#exStatus').textContent=`Rendering… ${(p*100).toFixed(0)}% · ${mime.split(';')[0]} @ ${bitrate} Mbps · keep this tab visible`;
+        hud(`RENDERING ${(p*100).toFixed(0)}%`,'rec');
+        if(S.renderAbort||vid.currentTime>=S.trim.e-.015||vid.ended){vid.pause();rec.stop();res();return;}
+        requestAnimationFrame(draw);
+      })();
+    });
+    await stopped;
+    stream.getTracks().forEach(t=>t.stop());
+    if(previewGain)previewGain.gain.value=keepMuted?0:keepVol;
+    vid.muted=keepMuted;vid.volume=keepVol;
+    if(recordGain)recordGain.gain.value=0;
+
+    if(S.renderAbort){toast('Render aborted — nothing saved','err');}
+    else{
+      const blob=new Blob(chunks,{type:mime});
+      if(S.lastExport)URL.revokeObjectURL(S.lastExport.url);
+      const ext=mime.includes('mp4')?'mp4':'webm';
+      S.lastExport={url:URL.createObjectURL(blob),blob,ext,mime};
+      const base=(S.file?.name.replace(/\.[^.]+$/,'')||'video');
+      $('#exName').value=base+'_clean.'+ext;
+      $('#exMeta').innerHTML=`<span>${esc(mime)}</span>·<span>${fmtB(blob.size)} (source ${fmtB(S.file.size)})</span>·<span>${((S.trim.e-S.trim.s)/S.speed).toFixed(2)}s</span>·<span>${outW}×${outH}</span>`;
+      const cl=$('#cleanList');cl.innerHTML='';
+      ['Original container discarded — rebuilt from pixels','EXIF / XMP / GPS / device IDs: structurally absent','moov·udta metadata atoms: not carried over','Fresh '+mime.split(';')[0]+' container, recorded locally','Zero bytes uploaded at any point']
+        .forEach((s,i)=>{const li=document.createElement('li');li.textContent=s;li.style.animationDelay=(i*.12)+'s';cl.appendChild(li);});
+      $('#exResult').classList.add('on');
+      toast(`Clean render complete — ${fmtB(blob.size)}`,'ok');
+      hud('RENDER COMPLETE','on');
+    }
+  }catch(err){toast('Render failed: '+err.message,'err',6000);}
+  S.rendering=false;
+  $('#btnRender').disabled=false;$('#exCancel').style.display='none';
+  $('#exProgWrap').classList.remove('busy');
+  $('#exStatus').textContent='The render plays your trim window, paints every cropped frame onto a canvas captured at up to 60 fps, routes audio through a WebAudio graph, and records a brand-new container. Keep this tab visible while rendering.';
+}
+$('#btnDl').addEventListener('click',()=>{if(S.lastExport)dl(S.lastExport.blob,$('#exName').value||('forged.'+S.lastExport.ext));});
+$('#btnOpen').addEventListener('click',()=>{if(S.lastExport)window.open(S.lastExport.url,'_blank');});
+window.addEventListener('beforeunload',e=>{if(S.rendering){e.preventDefault();e.returnValue='';}});
+
+/* ================= IMAGE EXPORT ================= */
+$('#imgQ').addEventListener('input',e=>$('#oIq').textContent=(+e.target.value).toFixed(2));
+$('#btnImgRender').addEventListener('click',()=>{
+  if(S.kind!=='image')return;
+  const c=S.crop;
+  const outW=Math.max(16,Math.round(+$('#outW').value)),outH=Math.max(16,Math.round(+$('#outH').value));
+  const cv=document.createElement('canvas');cv.width=outW;cv.height=outH;
+  const cx=cv.getContext('2d');cx.filter=filterStr();
+  cx.drawImage(imgEl,c.x*S.mw,c.y*S.mh,c.w*S.mw,c.h*S.mh,0,0,outW,outH);
+  const fmt=$('#imgFormat').value,q=+$('#imgQ').value;
+  cv.toBlob(b=>{
+    if(!b){toast('Format not supported by this browser','err');return;}
+    const base=(S.file?.name.replace(/\.[^.]+$/,'')||'image');
+    dl(b,base+'_clean.'+({ 'image/png':'png','image/jpeg':'jpg','image/webp':'webp'}[fmt]));
+    $('#exMeta').innerHTML=`<span>${fmt}</span>·<span>${fmtB(b.size)} (source ${fmtB(S.file.size)})</span>·<span>${outW}×${outH}</span>`;
+    const cl=$('#cleanList');cl.innerHTML='';
+    ['All EXIF / XMP / GPS / text chunks destroyed','Rebuilt from raw pixels only','Rendered locally — zero upload'].forEach((s,i)=>{const li=document.createElement('li');li.textContent=s;li.style.animationDelay=(i*.12)+'s';cl.appendChild(li);});
+    $('#exResult').classList.add('on');
+    toast(`Image rendered — ${fmtB(b.size)}, metadata stripped`,'ok');
+  },fmt,q);
+});
+
+/* ================= KEYBOARD ================= */
+window.addEventListener('keydown',e=>{
+  const tag=document.activeElement?.tagName;
+  if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA')return;
+  if(e.code==='Space'){e.preventDefault();togglePlay();}
+  else if(e.key==='ArrowLeft')vid.currentTime=clamp(vid.currentTime-(e.shiftKey?5:1),0,S.dur);
+  else if(e.key==='ArrowRight')vid.currentTime=clamp(vid.currentTime+(e.shiftKey?5:1),0,S.dur);
+  else if(e.key==='m'||e.key==='M'){if(S.kind==='video')setMuted(!S.muted);}
+  else if(e.key==='i'||e.key==='I')setIn();
+  else if(e.key==='o'||e.key==='O')setOut();
+  else if(e.key==='s'||e.key==='S')snapshot();
+});
+</script>
 </body>
 </html>
